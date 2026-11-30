@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #1a1a1a;
+  --surface: #222;
+  --surface-raised: #2a2a2a;
+  --border: #333;
+  --text: #bbb;
+  --text-muted: #777;
+  --text-bright: #e5e5e5;
+  --accent: #7aa2f7;
+  --warning: #e0a458;
+  --success: #73b87e;
+  --danger: #e06060;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.header {
+  border-bottom: 1px solid var(--border);
+  padding: 24px 32px 20px;
+}
+.header h1 { font-size: 20px; font-weight: 600; color: var(--text-bright); margin-bottom: 4px; }
+.header-meta { font-size: 12px; color: var(--text-muted); display: flex; gap: 16px; align-items: center; margin-top: 8px; }
+.pill { display: inline-flex; padding: 1px 8px; border-radius: 10px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 500; }
+.pill.add { background: #73b87e22; color: var(--success); }
+.pill.del { background: #e0606022; color: var(--danger); }
+.pill.files { background: #7aa2f722; color: var(--accent); }
+.content { max-width: 900px; margin: 0 auto; padding: 24px 20px 60px; }
+.summary { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 16px 20px; margin-bottom: 28px; font-size: 13px; line-height: 1.6; }
+.summary strong { color: var(--text-bright); }
+.summary ul { margin-top: 8px; padding-left: 18px; }
+.summary li { margin-bottom: 4px; }
+.section-title { font-size: 14px; font-weight: 600; color: var(--text-bright); margin: 28px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.ic { font-family: 'IBM Plex Mono', monospace; font-size: 11px; background: var(--surface-raised); padding: 1px 5px; border-radius: 3px; color: var(--accent); }
+
+.file-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 12px; }
+.file-hdr {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 14px; background: var(--surface-raised); border-bottom: 1px solid var(--border);
+  cursor: pointer; user-select: none; position: sticky; top: 0; z-index: 12; border-radius: 6px 6px 0 0;
+}
+.file-hdr:hover { background: #303030; }
+.file-hdr .fname { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--accent); }
+.file-hdr .fstats { display: flex; gap: 6px; align-items: center; }
+.file-hdr .chev { color: var(--text-muted); transition: transform 0.15s; font-size: 11px; margin-left: 10px; }
+.file-hdr .chev.open { transform: rotate(90deg); }
+.file-body { display: none; }
+.file-body.open { display: block; }
+.file-note {
+  padding: 10px 14px; font-size: 13px; color: var(--text); line-height: 1.55;
+  border-bottom: 1px solid var(--border); background: var(--surface);
+  position: sticky; top: 35px; z-index: 11;
+}
+.file-note strong { color: var(--text-bright); }
+.file-note ul { margin-top: 6px; padding-left: 18px; }
+.file-note li { margin-bottom: 3px; }
+
+.bp-section { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
+.bp-hdr { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; cursor: pointer; user-select: none; font-size: 12px; color: var(--text-muted); }
+.bp-hdr:hover { background: var(--surface-raised); }
+.bp-hdr .chev { color: var(--text-muted); transition: transform 0.15s; font-size: 11px; }
+.bp-hdr .chev.open { transform: rotate(90deg); }
+.bp-body { display: none; border-top: 1px solid var(--border); }
+.bp-body.open { display: block; }
+.bp-note { padding: 8px 14px; font-size: 12px; color: var(--text-muted); line-height: 1.5; border-bottom: 1px solid var(--border); background: var(--bg); }
+
+.diff-table { width: 100%; border-collapse: collapse; font-family: 'IBM Plex Mono', monospace; font-size: 12px; line-height: 20px; table-layout: fixed; tab-size: 4; }
+.diff-table td { vertical-align: top; white-space: pre; }
+.diff-ln { width: 40px; min-width: 40px; max-width: 40px; text-align: right; padding: 0 6px 0 0; color: #555; background: var(--surface); user-select: none; }
+.diff-code { padding: 0 12px; color: var(--text); background: var(--bg); overflow-x: auto; }
+tr.diff-add .diff-ln { color: #5a8a5a; background: #1a2a1a; }
+tr.diff-add .diff-code { background: #1a2a1a; color: #c8e6c8; }
+tr.diff-del .diff-ln { color: #8a5a5a; background: #2a1a1a; }
+tr.diff-del .diff-code { background: #2a1a1a; color: #e6c8c8; }
+tr.diff-ctx .diff-ln { background: var(--surface); }
+tr.diff-ctx .diff-code { background: var(--bg); color: var(--text-muted); }
+tr.diff-hunk td { background: var(--surface-raised); color: var(--text-muted); font-size: 11px; padding: 3px 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+tr.diff-hunk .diff-ln { background: var(--surface-raised); }
+tr.diff-moved-del .diff-ln { color: #6a6a8a; background: #1a1a2a; }
+tr.diff-moved-del .diff-code { background: #1a1a2a; color: #a8a8d0; }
+tr.diff-moved-add .diff-ln { color: #6a6a8a; background: #1a1a2a; }
+tr.diff-moved-add .diff-code { background: #1a1a2a; color: #a8a8d0; }
+tr.diff-moved-del-edited .diff-ln { color: #7a6a8a; background: #221a2a; }
+tr.diff-moved-del-edited .diff-code { background: #221a2a; color: #c0a8d0; }
+tr.diff-moved-add-edited .diff-ln { color: #7a6a8a; background: #221a2a; }
+tr.diff-moved-add-edited .diff-code { background: #221a2a; color: #c0a8d0; }
+
+.verdict { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 16px 20px; margin-top: 28px; }
+.verdict h3 { font-size: 14px; font-weight: 600; color: var(--text-bright); margin-bottom: 8px; }
+.verdict ul { padding-left: 18px; }
+.verdict li { font-size: 13px; margin-bottom: 6px; line-height: 1.5; }
+.verdict li strong { color: var(--text-bright); }
+
+</style>
+<script>
+function toggle(hdr) {
+  var b = hdr.nextElementSibling, c = hdr.querySelector('.chev');
+  b.classList.toggle('open'); c.classList.toggle('open');
+}
+function toggleBP(hdr) {
+  var b = hdr.nextElementSibling, c = hdr.querySelector('.chev');
+  b.classList.toggle('open'); c.classList.toggle('open');
+}
+
+function isImport(line) {
+  var s = line.replace(/^[+ -]/, '').trim();
+  return s.startsWith('import ') || s.startsWith('import{') || s.startsWith('} from ');
+}
+
+function isWhitespaceOnly(del, add) {
+  return del.replace(/^-/, '').replace(/\s/g, '') === add.replace(/^\+/, '').replace(/\s/g, '');
+}
+
+function esc(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function normWs(s) {
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function toLines(input) {
+  if (!input) return [];
+  if (Array.isArray(input)) return input;
+  if (typeof input === 'string') return input.split('\n');
+  return [];
+}
+
+function loadPrDiffs() {
+  var el = document.getElementById('pr-diffs-json');
+  if (!el) return null;
+  try {
+    return JSON.parse(el.textContent || '');
+  } catch (err) {
+    console.error('Failed to parse PR diff JSON payload', err);
+    return null;
+  }
+}
+
+function detectMoves(dels, adds) {
+  var TH = 3;
+  var md = {}, ma = {};
+  for (var di = 0; di < dels.length; di++) {
+    if (md[di]) continue;
+    var db = [di];
+    for (var d2 = di+1; d2 < dels.length && d2-di < 40; d2++) {
+      if (dels[d2].consecutive && !md[d2]) db.push(d2); else break;
+    }
+    if (db.length < TH) continue;
+    var dn = db.map(function(i){ return normWs(dels[i].code); });
+    for (var ai = 0; ai < adds.length; ai++) {
+      if (ma[ai]) continue;
+      var ab = [ai];
+      for (var a2 = ai+1; a2 < adds.length && a2-ai < 40; a2++) {
+        if (adds[a2].consecutive && !ma[a2]) ab.push(a2); else break;
+      }
+      if (ab.length < TH) continue;
+      var an = ab.map(function(i){ return normWs(adds[i].code); });
+      var ml = Math.min(dn.length, an.length), mc = 0;
+      for (var m = 0; m < ml; m++) { if (dn[m] === an[m]) mc++; }
+      if (mc >= TH && mc >= ml * 0.7) {
+        for (var k = 0; k < ml; k++) {
+          md[db[k]] = { exact: dn[k] === an[k] };
+          ma[ab[k]] = { exact: dn[k] === an[k] };
+        }
+        break;
+      }
+    }
+  }
+  return { movedDels: md, movedAdds: ma };
+}
+
+/**
+ * renderDiff(target, diffInput)
+ *   target: DOM element, string ID, or CSS selector
+ *   diffInput: array of diff lines, OR a single string (will be split on \n)
+ */
+function renderDiff(target, diffInput) {
+  var el;
+  if (typeof target === 'string') {
+    el = document.getElementById(target) || document.querySelector(target);
+  } else {
+    el = target;
+  }
+  if (!el) return;
+
+  var lines = toLines(diffInput);
+  if (!lines.length) { el.innerHTML = '<div style="padding:12px;color:#777;font-size:12px;">No diff data</div>'; return; }
+
+  var filtered = lines.filter(function(l) {
+    if (l.startsWith('--- ') || l.startsWith('+++ ') || l.startsWith('@@') || l.startsWith('diff ')) return true;
+    return !isImport(l);
+  });
+
+  var wsOut = [];
+  for (var wi = 0; wi < filtered.length; wi++) {
+    if (filtered[wi].startsWith('-')) {
+      var dr = [filtered[wi]], wj = wi+1;
+      while (wj < filtered.length && filtered[wj].startsWith('-')) { dr.push(filtered[wj]); wj++; }
+      var ar = [], wk = wj;
+      while (wk < filtered.length && filtered[wk].startsWith('+')) { ar.push(filtered[wk]); wk++; }
+      if (dr.length === ar.length && dr.length > 0) {
+        var allWs = true;
+        for (var wc = 0; wc < dr.length; wc++) { if (!isWhitespaceOnly(dr[wc], ar[wc])) { allWs = false; break; } }
+        if (allWs) { for (var wx = 0; wx < ar.length; wx++) wsOut.push(' ' + ar[wx].slice(1)); wi = wk-1; continue; }
+      }
+    }
+    wsOut.push(filtered[wi]);
+  }
+
+  var dels = [], adds = [], parsed = [];
+  var oL = 0, nL = 0, pD = false, pA = false;
+  for (var pi = 0; pi < wsOut.length; pi++) {
+    var line = wsOut[pi];
+    if (line.startsWith('--- ') || line.startsWith('+++ ') || line.startsWith('diff ')) continue;
+    if (line.startsWith('@@')) {
+      var hm = line.match(/@@ -(\d+)(?:,\d+)? \+(\d+)/);
+      if (hm) { oL = parseInt(hm[1]); nL = parseInt(hm[2]); }
+      parsed.push({ type: 'hunk', text: line }); pD = false; pA = false; continue;
+    }
+    if (line.startsWith('+')) {
+      var ae = { type:'add', code:line.slice(1), newLine:nL, consecutive:pA, idx:parsed.length };
+      adds.push(ae); parsed.push(ae); nL++; pA = true; pD = false;
+    } else if (line.startsWith('-')) {
+      var de = { type:'del', code:line.slice(1), oldLine:oL, consecutive:pD, idx:parsed.length };
+      dels.push(de); parsed.push(de); oL++; pD = true; pA = false;
+    } else {
+      var c = line.startsWith(' ') ? line.slice(1) : line;
+      parsed.push({ type:'ctx', code:c, oldLine:oL, newLine:nL }); oL++; nL++; pD = false; pA = false;
+    }
+  }
+
+  var mv = detectMoves(dels, adds);
+  var rows = [];
+  for (var ri = 0; ri < parsed.length; ri++) {
+    var p = parsed[ri];
+    if (p.type === 'hunk') {
+      rows.push('<tr class="diff-hunk"><td class="diff-ln"></td><td class="diff-ln"></td><td class="diff-code">' + esc(p.text) + '</td></tr>');
+    } else if (p.type === 'add') {
+      var ai2 = -1; for (var fa=0;fa<adds.length;fa++) if(adds[fa].idx===p.idx){ai2=fa;break;}
+      var cls = (mv.movedAdds[ai2]) ? (mv.movedAdds[ai2].exact ? 'diff-moved-add' : 'diff-moved-add-edited') : 'diff-add';
+      rows.push('<tr class="'+cls+'"><td class="diff-ln"></td><td class="diff-ln">'+p.newLine+'</td><td class="diff-code">'+esc(p.code)+'</td></tr>');
+    } else if (p.type === 'del') {
+      var di2 = -1; for(var fd=0;fd<dels.length;fd++) if(dels[fd].idx===p.idx){di2=fd;break;}
+      var cls2 = (mv.movedDels[di2]) ? (mv.movedDels[di2].exact ? 'diff-moved-del' : 'diff-moved-del-edited') : 'diff-del';
+      rows.push('<tr class="'+cls2+'"><td class="diff-ln">'+p.oldLine+'</td><td class="diff-ln"></td><td class="diff-code">'+esc(p.code)+'</td></tr>');
+    } else {
+      rows.push('<tr class="diff-ctx"><td class="diff-ln">'+p.oldLine+'</td><td class="diff-ln">'+p.newLine+'</td><td class="diff-code">'+esc(p.code)+'</td></tr>');
+    }
+  }
+  el.innerHTML = '<table class="diff-table"><tbody>' + rows.join('') + '</tbody></table>';
+}
+
+/* Auto-discovery: after DOM loads, find all [data-diff] elements and render diffs from pr-diffs-json. */
+document.addEventListener('DOMContentLoaded', function() {
+  var prDiffs = loadPrDiffs();
+  if (!prDiffs) return;
+  var els = document.querySelectorAll('[data-diff]');
+  for (var i = 0; i < els.length; i++) {
+    var key = els[i].getAttribute('data-diff');
+    if (key && Object.prototype.hasOwnProperty.call(prDiffs, key)) {
+      renderDiff(els[i], prDiffs[key]);
+    }
+  }
+});
+
+</script>
+</head>
+<body>
+<style>
+.content { max-width: 1100px; }
+.cmp { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 8px; }
+.cmp th, .cmp td { border: 1px solid var(--border); padding: 8px 10px; vertical-align: top; text-align: left; line-height: 1.5; }
+.cmp th { background: var(--surface-raised); color: var(--text-bright); font-weight: 600; }
+.cmp td:first-child { color: var(--text-bright); width: 22%; }
+.cmp td.win { background: #73b87e14; }
+.cmp td.lose { background: #e0606010; }
+.tag { display:inline-block; font-size:10.5px; font-weight:600; padding:0 6px; border-radius:8px; margin-left:4px; }
+.tag.b13 { background:#e0a45822; color:var(--warning); }
+.tag.b14 { background:#7aa2f722; color:var(--accent); }
+.tag.bug { background:#e0606022; color:var(--danger); }
+.tag.tie { background:#77777722; color:var(--text-muted); }
+.cols { display:grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px; }
+.col { background: var(--surface); border:1px solid var(--border); border-radius:6px; padding: 14px 16px; }
+.col h3 { font-size: 14px; color: var(--text-bright); margin-bottom: 4px; }
+.col .meta { font-size: 11.5px; color: var(--text-muted); margin-bottom: 8px; }
+.col ul { padding-left: 18px; } .col li { margin-bottom: 3px; }
+.callout { border-left: 3px solid var(--warning); background: var(--surface); padding: 10px 14px; margin: 12px 0; border-radius: 0 6px 6px 0; }
+.callout.danger { border-color: var(--danger); }
+.callout.ok { border-color: var(--success); }
+.legend { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; }
+.legend .r { color: #e6c8c8; background:#2a1a1a; padding:0 4px; } .legend .g { color:#c8e6c8; background:#1a2a1a; padding:0 4px; }
+</style>
+
+<div class="header">
+  <h1>PR #13 vs PR #14 — two implementations of the Cursor support plan</h1>
+  <div class="header-meta">
+    <span>krzykrucz/nasde-toolkit</span>
+    <span>Common base <span class="ic">853b42e</span> (plan + hook fix)</span>
+    <span>Both open, not merged</span>
+  </div>
+</div>
+
+<div class="content">
+
+<div class="cols">
+  <div class="col">
+    <h3>#13 <span class="tag b13">krzykrucz</span></h3>
+    <div class="meta"><span class="ic">cursor/cursor-support-a442</span> → <span class="ic">cursor/plan</span> · 13 commits on base</div>
+    <span class="pill add">+1288</span> <span class="pill del">&minus;86</span> <span class="pill files">39 files</span>
+    <ul style="margin-top:8px">
+      <li>Plan Tasks 1–8 <b>plus its own "Task 10"</b>: <span class="ic">*</span> marker in the cost table for Harbor-estimated costs</li>
+      <li>Rewrites ADR-015/spec to say <b>PENDING</b> for unverified e2e claims, and adds ADR §9 "Deliberately unchanged"</li>
+      <li>Claims 517 tests pass</li>
+    </ul>
+  </div>
+  <div class="col">
+    <h3>#14 <span class="tag b14">adamKasapakis</span></h3>
+    <div class="meta"><span class="ic">cursor/cursor-support-impl-6452</span> → <span class="ic">cursor/cursor-support-a442</span>* · 15 commits on base</div>
+    <span class="pill add">+1299</span> <span class="pill del">&minus;64</span> <span class="pill files">35 files</span>
+    <ul style="margin-top:8px">
+      <li>Plan Tasks 1–8 plus <b>4 code fixes</b> from its own final review</li>
+      <li>Leaves ADR/spec/plan untouched (they keep the plan's optimistic wording)</li>
+      <li>Claims 519 tests pass</li>
+    </ul>
+  </div>
+</div>
+
+<div class="summary">
+  <strong>TL;DR.</strong> These are not stacked PRs. They are two independent runs of the same plan from the same base commit (*#14's GitHub base is #13's branch only because #13 held just the hook fix at the time). About 95% of the code is identical: <span class="ic">configurable_cursor.py</span>, <span class="ic">cursor_subprocess.py</span>, the pricing rows, the token fix, the examples, the scripts. The full #13→#14 diff is only <b>+301/&minus;268 across 26 files</b>, mostly docs.
+  <ul>
+    <li><b>#14's code is better.</b> It fixes one real judge bug that #13 has, attaches per-step usage the way Harbor does, cleans up the temp dir on failure, and escapes Rich markup. Each fix has a test.</li>
+    <li><b>#13's docs are better.</b> They are honest about unverified e2e behavior (#14 keeps text claiming a marker check "confirms" rule loading and a prompt-prefix fallback, but neither exists). #13 also has more complete docstrings and troubleshooting.</li>
+    <li><b>They disagree on two design calls:</b> the judge-model stamp (<span class="ic">cursor/</span> prefix) and the <span class="ic">*</span> cost marker.</li>
+  </ul>
+  <b>Suggestion:</b> merge #14's code, then port #13's honest ADR/spec wording, its docstrings and (optionally) the <span class="ic">*</span> marker.
+</div>
+
+<div class="section-title">Side-by-side scorecard</div>
+<table class="cmp">
+  <tr><th>Topic</th><th>#13</th><th>#14</th><th>Verdict</th></tr>
+  <tr><td>Judge prompt location when only <span class="ic">mcp_config</span>/<span class="ic">append_system_prompt</span> is set</td>
+      <td class="lose">Passes a path only if <span class="ic">skills_dir</span> is set. Otherwise it says "Analyze the artifacts in the current working directory", which is the <b>empty temp cwd</b>. <span class="tag bug">bug</span></td>
+      <td class="win">Always passes <span class="ic">workspace_path</span> to the prompt.</td>
+      <td><span class="tag b14">#14</span></td></tr>
+  <tr><td>Per-step usage → step mapping (Opik spans)</td>
+      <td class="lose"><span class="ic">setdefault</span> → usage lands on the <b>first</b> assistant step of a model call.</td>
+      <td class="win">Overwrite → <b>last</b> step. This matches Harbor's <span class="ic">call_id_map[...] = step</span>, where tool calls go. Has a test.</td>
+      <td><span class="tag b14">#14</span></td></tr>
+  <tr><td>Temp dir leak if staging fails (e.g. missing <span class="ic">mcp.json</span>)</td>
+      <td class="lose">Leaks <span class="ic">nasde_eval_*</span></td>
+      <td class="win"><span class="ic">try/except BaseException: rmtree; raise</span>, with a test</td>
+      <td><span class="tag b14">#14</span></td></tr>
+  <tr><td>Rich markup in fallback warning</td>
+      <td class="lose">Raw <span class="ic">{model!r}</span>. A <span class="ic">[effort=x]</span>-style name would be eaten as markup.</td>
+      <td class="win"><span class="ic">escape(...)</span></td>
+      <td><span class="tag b14">#14</span></td></tr>
+  <tr><td>Judge model stamp (<span class="ic">evaluator_model</span>)</td>
+      <td>Raw model. Rejected on purpose in ADR §9 ("judge moving to Harbor"); the docs say "don't mix backends".</td>
+      <td><span class="ic">cursor/&lt;model&gt;</span> when <span class="ic">backend="cursor"</span>, so Claude and Cursor judge scores never average together. 6 lines.</td>
+      <td><span class="tag tie">design call</span> leaning #14 (cheap, prevents silent mixing)</td></tr>
+  <tr><td><span class="ic">*</span> marker for Harbor-estimated cost in <span class="ic">nasde run</span> table</td>
+      <td class="win">Yes, plus a footnote and 3 tests (plan "Task 10", added beyond the plan)</td>
+      <td>No. Provenance only shows in <span class="ic">cost_source</span>.</td>
+      <td><span class="tag tie">scope call</span> nice-to-have, not in plan</td></tr>
+  <tr><td>ADR-015 / spec honesty</td>
+      <td class="win">Marks rule loading, CLI flags and native skill discovery as <b>PENDING</b>, and says "no prompt-prefix fallback"</td>
+      <td class="lose">Keeps the plan text: "An e2e marker check <b>confirms</b>… if not, the text goes at the start of the judge prompt". The check was never run and no fallback code exists.</td>
+      <td><span class="tag b13">#13</span></td></tr>
+  <tr><td>Docstrings mentioning Cursor (plugin_registration, runner, token_metrics)</td>
+      <td class="win">Updated consistently</td>
+      <td class="lose">Not updated. <span class="ic">_refresh_agent_skills</span> even contradicts itself ("Codex/Gemini/Cursor" then lists only <span class="ic">agents_skills/gemini_skills</span>).</td>
+      <td><span class="tag b13">#13</span></td></tr>
+  <tr><td><span class="ic">export_cursor_api_key.*</span> location</td>
+      <td class="lose">Only <span class="ic">scripts/</span>. The skill docs then explain "not in <span class="ic">&lt;SKILL_SCRIPTS&gt;</span>, run from a checkout".</td>
+      <td class="win">Both <span class="ic">scripts/</span> <b>and</b> <span class="ic">.claude/skills/nasde-benchmark-runner/scripts/</span>, the same as every other export script</td>
+      <td><span class="tag b14">#14</span></td></tr>
+  <tr><td>User-facing docs depth</td>
+      <td class="win">README pricing override example, troubleshooting section, effort guidance, OS table</td>
+      <td>Shorter. CHANGELOG still has the <span class="ic">[#NN]</span> placeholder.</td>
+      <td><span class="tag b13">#13</span></td></tr>
+  <tr><td>Plan file</td>
+      <td class="lose">Appends a "Task 10" section to the plan, after an earlier review asked to <b>revert all changes</b> to this file</td>
+      <td class="win">Untouched</td>
+      <td><span class="tag b14">#14</span></td></tr>
+  <tr><td>Host-side <span class="ic">.cursor/hooks.json</span> risk (judge runs with <span class="ic">--trust</span> in the agent-written workspace)</td>
+      <td>Present, not mentioned</td>
+      <td>Present, <b>flagged</b> in the PR body as an open risk</td>
+      <td><span class="tag bug">shared risk</span></td></tr>
+</table>
+
+<div class="section-title">Code differences (diff is #13 → #14)</div>
+<div class="legend"><span class="r">red = #13</span> &nbsp; <span class="g">green = #14</span></div>
+
+<div class="file-card">
+  <div class="file-hdr" onclick="toggle(this)">
+    <span class="fname">src/nasde_toolkit/evaluator.py</span>
+    <div class="fstats"><span class="tag bug">#13 bug</span><span class="chev open">&#9654;</span></div>
+  </div>
+  <div class="file-body open">
+    <div class="file-note">
+      <strong>The one real functional bug.</strong> The Cursor backend switches to a temp cwd when <em>any</em> of <span class="ic">skills_dir</span>, <span class="ic">mcp_config</span> or <span class="ic">append_system_prompt</span> is set. #13 only names the workspace when <span class="ic">skills_dir</span> is set, so a judge with only a system prompt gets told to analyze its own empty cwd. The workspace is reachable through <span class="ic">--add-dir</span>, but the prompt never points there. That produces silently wrong scores. #14 always names the path, which is also harmless for Claude/Codex.<br>
+      The second hunk is the <span class="ic">cursor/</span> judge stamp (design call, see the scorecard).
+    </div>
+    <div data-diff="evaluator"></div>
+  </div>
+</div>
+
+<div class="file-card">
+  <div class="file-hdr" onclick="toggle(this)">
+    <span class="fname">src/nasde_toolkit/agents/configurable_cursor.py</span>
+    <div class="fstats"><span class="tag b14">#14</span><span class="chev open">&#9654;</span></div>
+  </div>
+  <div class="file-body open">
+    <div class="file-note">
+      Harbor's <span class="ic">CursorCli._convert_events_to_trajectory</span> does <span class="ic">call_id_map[event.model_call_id] = step</span> on every assistant message, so tool calls attach to the <b>last</b> step of a model call. #13's <span class="ic">setdefault</span> puts token/cost metrics on the first step instead. Totals are unchanged; only Opik's per-span attribution is off. #14 adds <span class="ic">test_usage_lands_on_last_assistant_step_of_a_shared_model_call</span>.
+      <br><em>Checked against the cached Harbor 0.19 source; the lock pins 0.24.</em>
+    </div>
+    <div data-diff="cursor_step"></div>
+  </div>
+</div>
+
+<div class="file-card">
+  <div class="file-hdr" onclick="toggle(this)">
+    <span class="fname">src/nasde_toolkit/evaluator_backends/cursor_subprocess.py</span>
+    <div class="fstats"><span class="tag b14">#14</span><span class="chev open">&#9654;</span></div>
+  </div>
+  <div class="file-body open">
+    <div class="file-note">Small hardening: if staging throws (for example a missing <span class="ic">mcp_config</span> file), the temp dir is removed before re-raising. The rest of the file is byte-identical in both PRs.</div>
+    <div data-diff="cursor_subprocess"></div>
+  </div>
+</div>
+
+<div class="file-card">
+  <div class="file-hdr" onclick="toggle(this)">
+    <span class="fname">src/nasde_toolkit/runner.py</span>
+    <div class="fstats"><span class="tag b13">#13 extra</span><span class="chev">&#9654;</span></div>
+  </div>
+  <div class="file-body">
+    <div class="file-note">Two things: (1) #13's Harbor-estimate <span class="ic">*</span> marker and footnote (removed in the #14 direction); (2) #13 updated docstrings to mention Cursor, and #14 didn't. The auth/skills wiring is the same in both.</div>
+    <div data-diff="runner"></div>
+  </div>
+</div>
+
+<div class="file-card">
+  <div class="file-hdr" onclick="toggle(this)">
+    <span class="fname">src/nasde_toolkit/token_metrics.py</span>
+    <div class="fstats"><span class="tag b14">#14</span><span class="chev">&#9654;</span></div>
+  </div>
+  <div class="file-body">
+    <div class="file-note">#14 escapes the model name and <span class="ic">cost_source</span> for Rich. #13 has the more accurate module docstring ("Claude, Codex and Cursor").</div>
+    <div data-diff="token_metrics"></div>
+  </div>
+</div>
+
+<div class="bp-section">
+  <div class="bp-hdr" onclick="toggleBP(this)"><span>plugin_registration.py, scaffold/__init__.py: docstring/comment only</span><span class="chev">&#9654;</span></div>
+  <div class="bp-body">
+    <div class="bp-note">#13 mentions Cursor in the docstrings; #14 leaves them saying Codex/Gemini. Scaffold: #13 puts the cursor example on its own line, #14 inlines it. No behavior change.</div>
+    <div data-diff="plugin_reg"></div>
+    <div data-diff="scaffold"></div>
+  </div>
+</div>
+
+<div class="section-title">Tests (diff is #13 → #14)</div>
+
+<div class="bp-section">
+  <div class="bp-hdr" onclick="toggleBP(this)"><span>tests/test_evaluator_backends.py: #14 adds 3 tests (staging cleanup, temp-cwd e2e-ish, workspace cwd)</span><span class="chev">&#9654;</span></div>
+  <div class="bp-body">
+    <div class="bp-note">The two <span class="ic">run_evaluation</span> tests stub the subprocess and pin the cwd behavior. The second one encodes the "no context → run in workspace" rule behind the hooks.json risk.</div>
+    <div data-diff="t_backends"></div>
+  </div>
+</div>
+<div class="bp-section">
+  <div class="bp-hdr" onclick="toggleBP(this)"><span>tests/test_configurable_cursor.py, tests/test_evaluator.py: #14's tests for its fixes</span><span class="chev">&#9654;</span></div>
+  <div class="bp-body"><div data-diff="t_cursor"></div><div data-diff="t_evaluator"></div></div>
+</div>
+<div class="bp-section">
+  <div class="bp-hdr" onclick="toggleBP(this)"><span>tests/test_runner_economics.py: #13's 3 tests for the * marker</span><span class="chev">&#9654;</span></div>
+  <div class="bp-body"><div data-diff="t_econ"></div></div>
+</div>
+<div class="callout ok">Neither PR adds a regression test for the evaluator prompt location (the #13 bug). If you merge #14, a one-assert test that <span class="ic">_build_evaluator_prompt</span> names the workspace when only <span class="ic">append_system_prompt</span> is set would lock in the fix.</div>
+
+<div class="section-title">Docs (diff is #13 → #14)</div>
+
+<div class="file-card">
+  <div class="file-hdr" onclick="toggle(this)">
+    <span class="fname">docs/adr/015-cursor-agent-and-judge.md</span>
+    <div class="fstats"><span class="tag b13">#13</span><span class="chev open">&#9654;</span></div>
+  </div>
+  <div class="file-body open">
+    <div class="file-note">
+      <strong>Watch the green lines.</strong> In #14, ADR-015 still says the marker check "confirms" rule loading and that a prompt-prefix fallback exists. Neither is true: e2e was skipped (both PRs say so in their bodies) and <span class="ic">cursor_subprocess.py</span> has no fallback code. #13 rewrote this as PENDING and added §9 documenting the two "not done" decisions.
+    </div>
+    <div data-diff="adr"></div>
+  </div>
+</div>
+
+<div class="bp-section">
+  <div class="bp-hdr" onclick="toggleBP(this)"><span>Design spec + plan file</span><span class="chev">&#9654;</span></div>
+  <div class="bp-body">
+    <div class="bp-note">Spec: same honesty fix as the ADR. Plan: #13 appends "Task 10" to a file a reviewer had earlier asked (on #13 itself) to keep identical to <span class="ic">cursor/plan</span>. Worth confirming that's wanted.</div>
+    <div data-diff="spec"></div>
+    <div data-diff="plan"></div>
+  </div>
+</div>
+<div class="bp-section">
+  <div class="bp-hdr" onclick="toggleBP(this)"><span>nasde-benchmark-runner SKILL.md: script location + depth</span><span class="chev">&#9654;</span></div>
+  <div class="bp-body">
+    <div class="bp-note">#14 can use <span class="ic">$SKILL_SCRIPTS/export_cursor_api_key.sh</span> because it ships the script inside the skill (same as Claude/Codex/Gemini). #13 has more content (OS table, effort guidance, troubleshooting) but works around the missing skill copy.</div>
+    <div data-diff="skill_runner"></div>
+  </div>
+</div>
+<div class="bp-section">
+  <div class="bp-hdr" onclick="toggleBP(this)"><span>README.md, CHANGELOG.md</span><span class="chev">&#9654;</span></div>
+  <div class="bp-body">
+    <div class="bp-note">#13 adds a pricing-override example (Cursor Teams) to the README and links the CHANGELOG to #13. #14 leaves a <span class="ic">[#NN]</span> placeholder.</div>
+    <div data-diff="readme"></div>
+    <div data-diff="changelog"></div>
+  </div>
+</div>
+
+<div class="section-title">Shared, unresolved in both</div>
+<div class="callout danger">
+  <b>Host code execution via the judge.</b> With no context options, both backends run <span class="ic">cursor-agent --trust</span> on the <b>host</b> with cwd = the agent-written workspace. If <span class="ic">cursor-agent</span> honours a project <span class="ic">.cursor/hooks.json</span> (or MCP config) there, a benchmarked agent could run code on your machine. Only #14 calls this out. The simple fix is to always use the temp cwd plus <span class="ic">--add-dir</span>; the workspace-path prompt fix in #14 already makes that safe for scoring.
+</div>
+<div class="callout">
+  <b>No real <span class="ic">cursor-agent</span> run in either.</b> Flags (<span class="ic">--trust</span>, <span class="ic">--mode ask</span>, <span class="ic">--add-dir</span>, <span class="ic">--approve-mcps</span>), rule loading, <span class="ic">~/.cursor/skills</span> discovery and the bare-slug effort check are all unverified. That gates release for whichever PR lands.
+</div>
+
+<div class="verdict">
+  <h3>Recommendation</h3><p style="margin-bottom:8px;color:var(--text-muted)">Verified locally: pytest #13 → 517 passed, #14 → 519 passed.</p>
+  <ul>
+    <li><strong>Land #14</strong> as the code base: it has the evaluator prompt bug fix, the Harbor-consistent step metrics, temp-dir cleanup, markup escaping and the script placement that matches existing convention.</li>
+    <li><strong>Port from #13:</strong> the ADR-015 / spec PENDING wording (otherwise the docs claim behavior that doesn't exist), the Cursor docstring updates, and the README / troubleshooting content.</li>
+    <li><strong>Decide:</strong> keep the <span class="ic">*</span> Harbor-estimate marker (#13, ~25 lines + 3 tests)? Keep the <span class="ic">cursor/</span> judge stamp (#14) or document it as rejected (#13 ADR §9)? The two ADRs can't both stand.</li>
+    <li><strong>Before release:</strong> resolve the hooks.json risk and run the skipped e2e steps; replace <span class="ic">[#NN]</span>.</li>
+    <li>Close the other PR so the two branches don't drift further.</li>
+  </ul>
+</div>
+
+</div>
+
+<script id="pr-diffs-json" type="application/json" data-pr-diffs>{"cursor_step": "@@ -110,7 +110,7 @@ class ConfigurableCursor(CursorCli):\n         thinking: list[CursorThinkingBlock],\n     ) -\u003e Step:\n         if event.model_call_id is not None:\n-            self._model_call_step_ids.setdefault(event.model_call_id, step_id)\n+            self._model_call_step_ids[event.model_call_id] = step_id\n         return super()._build_agent_step(event, step_id, thinking)\n \n     def _apply_tool_call_event(self, event: CursorToolCall, step: Step) -\u003e None:  # type: ignore[override]\n", "evaluator": "@@ -307,7 +307,7 @@ async def evaluate_trial(\n     agent_diff_path, agent_diffstat = _materialize_agent_diff(workspace_path, trial_dir)\n \n     trajectory_path = _resolve_trajectory_path(trial_dir, eval_config)\n-    artifacts_dir = str(workspace_path) if eval_config.skills_dir else None\n+    artifacts_dir = str(workspace_path)\n     prompt = _build_evaluator_prompt(\n         instruction,\n         criteria,\n@@ -342,7 +342,7 @@ async def evaluate_trial(\n     evaluation.agent_name = agent_name\n     evaluation.harbor_reward = harbor_reward\n     evaluation.duration_sec = duration_sec\n-    evaluation.evaluator_model = eval_config.model\n+    evaluation.evaluator_model = _judge_model_label(eval_config)\n     evaluation.timestamp = datetime.now(UTC).isoformat()\n     evaluation.dimensions_fingerprint = _dimensions_fingerprint(dimensions_path)\n     _apply_precheck(evaluation, precheck_raw)\n@@ -499,6 +499,12 @@ def _load_expected_dimensions(dimensions_path: Path) -\u003e list[dict] | None:\n     return dims\n \n \n+def _judge_model_label(eval_config: EvaluationConfig) -\u003e str:\n+    if eval_config.backend == \"cursor\" and not eval_config.model.startswith(\"cursor/\"):\n+        return f\"cursor/{eval_config.model}\"\n+    return eval_config.model\n+\n+\n def _dimensions_fingerprint(dimensions_path: Path) -\u003e str:\n     if not dimensions_path.exists():\n         return \"\"\n", "cursor_subprocess": "@@ -99,10 +99,14 @@ class CursorSubprocessBackend:\n         temp_dir = Path(tempfile.mkdtemp(prefix=\"nasde_eval_\"))\n         cursor_dir = temp_dir / \".cursor\"\n         cursor_dir.mkdir()\n-        _stage_skills(eval_config, project_root, cursor_dir)\n-        if _stage_mcp_config(eval_config, project_root, cursor_dir):\n-            cmd.append(\"--approve-mcps\")\n-        _stage_system_prompt_rule(eval_config, cursor_dir)\n+        try:\n+            _stage_skills(eval_config, project_root, cursor_dir)\n+            if _stage_mcp_config(eval_config, project_root, cursor_dir):\n+                cmd.append(\"--approve-mcps\")\n+            _stage_system_prompt_rule(eval_config, cursor_dir)\n+        except BaseException:\n+            shutil.rmtree(temp_dir, ignore_errors=True)\n+            raise\n         cmd.extend([\"--add-dir\", str(workspace_path)])\n         return cmd, temp_dir\n \n", "runner": "@@ -345,7 +345,7 @@ def _collect_sandbox_files(variant_dir: Path) -\u003e dict[str, str]:\n     \"\"\"Build the sandbox_files map for a variant.\n \n     Only Claude skills ride sandbox_files (its cwd ``.claude/skills/`` is a\n-    discovery root). Codex/Gemini/Cursor skills are NOT collected here \u2014 they go\n+    discovery root). Codex/Gemini skills are NOT collected here \u2014 they go\n     through Harbor's native ``config.agent.skills`` list via\n     ``_collect_native_skill_dirs`` / ``_refresh_agent_skills`` (see ADR-012).\n     \"\"\"\n@@ -691,7 +691,7 @@ def _refresh_agent_skills(\n     nasde owns the entries derived from **two** sources, both routed through\n     Harbor's native ``config.agent.skills`` for Codex/Gemini/Cursor:\n \n-    1. the variant's ``agents_skills/`` / ``gemini_skills/`` / ``cursor_skills/`` snapshot subdirs\n+    1. the variant's ``agents_skills/`` / ``gemini_skills/`` snapshot subdirs\n        (``_collect_native_skill_dirs``), and\n     2. ``[[skill]]`` by-reference + ``[nasde.plugin]`` skills resolved this run\n        (``extra_skill_dirs``), which for Claude instead ride ``sandbox_files``.\n@@ -729,7 +729,7 @@ def _referenced_skill_dirs_for_agent(effective_type: str, extra_skill_dirs: list\n \n     Claude's referenced/plugin skills already ride ``sandbox_files`` to its\n     cwd ``/app/.claude/skills`` discovery root, so feeding them here too would\n-    double-inject. Codex/Gemini/Cursor get the dir list and warn on bad frontmatter.\n+    double-inject. Codex/Gemini get the dir list and warn on bad frontmatter.\n     \"\"\"\n     if effective_type == \"claude\":\n         return []\n@@ -1175,7 +1175,6 @@ def _print_job_summary(result: JobResult, job_dir: Path | None = None, project_d\n         if rows:\n             _print_economics_table(rows)\n             _print_label_legend(rows)\n-            _print_harbor_estimate_note(rows)\n             _print_pricing_used(rows, project_dir)\n             _print_location_hints(job_dir)\n         elif result.stats.evals:\n@@ -1225,7 +1224,7 @@ def _print_economics_table(rows: list[dict]) -\u003e None:\n             str(row[\"trials\"]),\n             _fmt_score(row[\"score\"], row[\"score_std\"], row[\"trials\"]),\n             _fmt_tokens(row[\"tokens\"], row[\"tokens_std\"]),\n-            _fmt_cost(row[\"cost\"], row[\"cost_std\"]) + (\"*\" if row[\"harbor_estimated\"] else \"\"),\n+            _fmt_cost(row[\"cost\"], row[\"cost_std\"]),\n         )\n     console.print(table)\n \n@@ -1238,15 +1237,6 @@ def _print_label_legend(rows: list[dict]) -\u003e None:\n         console.print(f\"[dim]  [{index}] {row['full_label']}[/dim]\")\n \n \n-def _print_harbor_estimate_note(rows: list[dict]) -\u003e None:\n-    if not any(row[\"harbor_estimated\"] for row in rows):\n-        return\n-    console.print(\n-        \"[dim]* Cost is Harbor's estimate (model not in pricing.toml); \"\n-        \"add it to pricing.toml for catalog pricing. Per-trial source: cost_source.[/dim]\"\n-    )\n-\n-\n def _print_location_hints(job_dir: Path) -\u003e None:\n     console.print(\n         \"[dim]Score = mean \u00b1std across trials (agent noise). Per-trial judge-noise std + eval n in metrics.json.[/dim]\"\n@@ -1280,7 +1270,7 @@ def _collect_economics_rows(job_dir: Path) -\u003e list[dict]:\n \n def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dict) -\u003e None:\n     key = (summary.get(\"agent_name\", \"\"), summary.get(\"model_name\", \"\"), summary.get(\"reasoning_effort\", \"\"))\n-    agg = groups.setdefault(key, {\"trials\": 0, \"scores\": [], \"tokens\": [], \"costs\": [], \"harbor_estimated\": False})\n+    agg = groups.setdefault(key, {\"trials\": 0, \"scores\": [], \"tokens\": [], \"costs\": []})\n     agg[\"trials\"] += 1\n     score = dominant_normalized_score(summary.get(\"groups\", []))\n     if score is not None:\n@@ -1290,8 +1280,6 @@ def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dic\n         agg[\"tokens\"].append(usage.get(\"total_tokens\", 0))\n     if summary.get(\"cost_usd\") is not None:\n         agg[\"costs\"].append(summary[\"cost_usd\"])\n-    if (summary.get(\"cost_source\") or \"\").startswith(\"harbor:\"):\n-        agg[\"harbor_estimated\"] = True\n \n \n def _finalize_economics_row(label: tuple[str, str, str], agg: dict) -\u003e dict:\n@@ -1308,7 +1296,6 @@ def _finalize_economics_row(label: tuple[str, str, str], agg: dict) -\u003e dict:\n         \"tokens_std\": _sample_std(agg[\"tokens\"]),\n         \"cost\": _mean(agg[\"costs\"]),\n         \"cost_std\": _sample_std(agg[\"costs\"]),\n-        \"harbor_estimated\": agg[\"harbor_estimated\"],\n     }\n \n \n", "token_metrics": "@@ -4,7 +4,7 @@ Single source of truth shared by the run path (evaluator.py \u2192 assessment_summa\n and the export path (results_exporter.py \u2192 metrics.json), so the two never diverge.\n \n Token volumes come from the trajectory's top-level ``final_metrics`` (written by\n-Harbor for Claude, Codex and Cursor agents):\n+Harbor for both Claude and Codex agents):\n   input       = total_prompt_tokens            (full, cache included)\n   output      = total_completion_tokens + extra.reasoning_output_tokens\n   cached      = total_cached_tokens            (cache reads)\n@@ -28,6 +28,7 @@ from dataclasses import asdict, dataclass\n from pathlib import Path\n \n from rich.console import Console\n+from rich.markup import escape\n \n from nasde_toolkit.pricing import ModelPrice, compute_cost_usd, pricing_as_of\n \n@@ -98,10 +99,10 @@ def build_trial_economics(\n     \"\"\"Assemble the economics block for one trial (used by run and export paths).\n \n     Only raw, baseline-invariant signals are recorded \u2014 token volumes, USD cost,\n-    the price catalog date and the cost's source. Quality-vs-cost comparison is a Pareto front over\n-    these raw axes (in the nasde-benchmark-runner skill), not a scalar\n-    score/cost ratio whose zero point is arbitrary. See ADR-011. A Cursor model absent from\n-    the catalog uses Harbor's trajectory cost (ADR-015).\n+    the price catalog date and the cost's source. Quality-vs-cost comparison is a\n+    Pareto front over these raw axes (in the nasde-benchmark-runner skill), not a\n+    scalar score/cost ratio whose zero point is arbitrary. See ADR-011. A Cursor\n+    model absent from the catalog uses Harbor's trajectory cost (ADR-015).\n     \"\"\"\n     trajectory = read_trajectory(trial_dir)\n     usage = extract_token_usage(trajectory) if trajectory is not None else None\n@@ -139,10 +140,9 @@ def _harbor_estimated_economics(model: str, usage: TokenUsage, trajectory: dict)\n     cost_usd = final_metrics.get(\"total_cost_usd\")\n     harbor_source = (final_metrics.get(\"extra\") or {}).get(\"cost_source\", \"unknown\")\n     cost_source = f\"harbor:{harbor_source}\" if cost_usd is not None else None\n-    fallback_note = f\"using Harbor estimate ({cost_source})\" if cost_source else \"cost left unset\"\n+    outcome = f\"using Harbor estimate ({escape(cost_source)})\" if cost_source else \"cost left unset\"\n     console.print(\n-        f\"  [yellow]No pricing for model {model!r} in pricing.toml \u2014 \"\n-        f\"{fallback_note}. \"\n+        f\"  [yellow]No pricing for model {escape(repr(model))} in pricing.toml \u2014 {outcome}. \"\n         f\"Add it to pricing.toml for catalog-priced cost.[/yellow]\"\n     )\n     return {\n", "plugin_reg": "@@ -17,10 +17,10 @@ ConfigurableClaude uploads to ``/app/.claude/skills`` (Claude's cwd discovery\n root). The plugin path additionally calls :func:`inject_mcp_server` to register\n the plugin's MCP server in the task's Harbor config.\n \n-For **Codex/Gemini/Cursor** the same skill *directories* are resolved by\n+For **Codex/Gemini** the same skill *directories* are resolved by\n :func:`collect_referenced_skill_dirs` / :func:`collect_plugin_skill_dirs` and\n fed to Harbor's native ``config.agent.skills`` instead \u2014 those CLIs scan only a\n-HOME-scoped dir (``$HOME/.agents/skills``, ``~/.gemini/skills``, ``~/.cursor/skills``), never the\n+HOME-scoped dir (``$HOME/.agents/skills``, ``~/.gemini/skills``), never the\n ``/app`` cwd the sandbox map targets. See ADR-012.\n \"\"\"\n \n@@ -134,7 +134,7 @@ def collect_referenced_skill_dirs(\n     Same resolution as :func:`stage_referenced_skills` (each entry's ``path``\n     relative to the variant dir, optional ``ref`` read from a temporary git\n     worktree) but returns the resolved *directories* instead of flattening them\n-    into a ``sandbox_files`` map under ``/app/.claude/skills``. Codex, Gemini and Cursor\n+    into a ``sandbox_files`` map under ``/app/.claude/skills``. Codex and Gemini\n     auto-discover skills only from a HOME-scoped dir, never from the agent's\n     ``/app`` cwd, so they take this dir list through Harbor's native\n     ``config.agent.skills`` mechanism. Claude keeps using\n@@ -158,7 +158,7 @@ def collect_plugin_skill_dirs(staged: StagedPlugin) -\u003e list[Path]:\n     \"\"\"Resolve a shipped plugin's own ``skills/`` to a list of skill dirs.\n \n     The dir-list counterpart of :func:`register_plugin_skills`, for the same\n-    reason as :func:`collect_referenced_skill_dirs`: Codex/Gemini/Cursor take these\n+    reason as :func:`collect_referenced_skill_dirs`: Codex/Gemini take these\n     dirs through Harbor's native ``config.agent.skills`` rather than a\n     cwd ``sandbox_files`` mapping. Paths are ``resolve()``d for the same\n     string-equality reason as :func:`collect_referenced_skill_dirs`.\n", "scaffold": "@@ -21,8 +21,7 @@ base_image = \"ubuntu:22.04\"\n build_commands = []\n \n [evaluation]\n-# backend = \"claude\"  # \"claude\" (default) | \"codex\" | \"cursor\"\n-# model = \"cursor/claude-opus-5-5\"  # for backend = \"cursor\", set a cursor model (prefix stripped)\n+# backend = \"claude\"  # \"claude\" (default) | \"codex\" | \"cursor\" (then model = \"cursor/claude-opus-5-5\")\n model = \"claude-opus-5-5\"\n dimensions_file = \"assessment_dimensions.json\"\n # eval_repetitions = 3  # judge runs per trial; reported as a mean (the judge is non-deterministic)\n", "t_cursor": "@@ -141,3 +141,32 @@ def test_trajectory_steps_without_rates_have_tokens_but_no_cost() -\u003e None:\n def test_user_steps_get_no_metrics() -\u003e None:\n     trajectory = _agent()._convert_events_to_trajectory(EVENTS)\n     assert all(s.metrics is None for s in trajectory.steps if s.source == \"user\")\n+\n+\n+def test_usage_lands_on_last_assistant_step_of_a_shared_model_call() -\u003e None:\n+    events = [\n+        EVENTS[0],\n+        EVENTS[1],\n+        {\n+            \"type\": \"assistant\",\n+            \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"first\"}]},\n+            \"session_id\": \"s1\",\n+            \"model_call_id\": \"m1\",\n+            \"timestamp_ms\": 1_700_000_000_000,\n+        },\n+        {\n+            \"type\": \"assistant\",\n+            \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"text\", \"text\": \"second\"}]},\n+            \"session_id\": \"s1\",\n+            \"model_call_id\": \"m1\",\n+            \"timestamp_ms\": 1_700_000_000_500,\n+        },\n+        EVENTS[3],\n+        EVENTS[-1],\n+    ]\n+    trajectory = _agent()._convert_events_to_trajectory(events)\n+    agent_steps = [s for s in trajectory.steps if s.source == \"agent\"]\n+    assert len(agent_steps) == 2\n+    assert agent_steps[0].metrics is None\n+    assert agent_steps[1].metrics is not None\n+    assert agent_steps[1].metrics.completion_tokens == 50\n", "t_evaluator": "@@ -282,8 +282,8 @@ def test_assessment_summary_includes_economics(tmp_path: Path) -\u003e None:\n     assert summary.token_usage[\"total_tokens\"] == 1_060_000\n     # sonnet-5-5 $2/$10/$0.10 cached (ADR-014): fresh 0.2M*2 + cached 0.8M*0.10 + 0.06M*10 = 1.08\n     assert summary.cost_usd == pytest.approx(1.08)\n-    assert summary.cost_source == \"pricing.toml\"\n     assert summary.pricing_as_of == \"2026-10-14\"\n+    assert summary.cost_source == \"pricing.toml\"\n     assert not hasattr(summary, \"cost_efficiency\")  # removed: arbitrary zero \u2192 use Pareto front\n     assert not hasattr(summary, \"token_efficiency\")\n \n@@ -856,3 +856,14 @@ def test_prompt_procedure_is_workspace_first_without_diff() -\u003e None:\n     )\n     assert \"1. Use `Glob` to discover all output files in the workspace.\" in prompt\n     assert \"Start from the agent diff\" not in prompt\n+\n+\n+def test_judge_model_label_prefixes_bare_model_for_cursor_backend() -\u003e None:\n+    from nasde_toolkit.evaluator import _judge_model_label\n+\n+    assert _judge_model_label(EvaluationConfig(backend=\"cursor\", model=\"claude-opus-5-5\")) == \"cursor/claude-opus-5-5\"\n+    assert (\n+        _judge_model_label(EvaluationConfig(backend=\"cursor\", model=\"cursor/claude-opus-5-5\"))\n+        == \"cursor/claude-opus-5-5\"\n+    )\n+    assert _judge_model_label(EvaluationConfig(backend=\"claude\", model=\"claude-opus-5-5\")) == \"claude-opus-5-5\"\n", "t_backends": "@@ -1,5 +1,6 @@\n from __future__ import annotations\n \n+import shutil\n from pathlib import Path\n \n import pytest\n@@ -361,7 +362,7 @@ def test_cursor_backend_validate_auth_tolerates_missing_key(monkeypatch: pytest.\n     CursorSubprocessBackend().validate_auth()\n \n \n-def test_cursor_backend_builds_read_only_command(tmp_path: Path) -\u003e None:\n+def test_cursor_backend_builds_read_only_command() -\u003e None:\n     cmd = CursorSubprocessBackend()._build_command(\n         eval_config=EvaluationConfig(backend=\"cursor\", model=\"cursor/claude-opus-5-5\"),\n         trial_dir=None,\n@@ -408,18 +409,37 @@ def test_cursor_backend_context_dir_carries_skills_mcp_and_rule(tmp_path: Path)\n     )\n \n     assert temp_dir is not None\n-    assert (temp_dir / \".cursor\" / \"skills\" / \"my-skill\" / \"SKILL.md\").exists()\n-    assert (temp_dir / \".cursor\" / \"mcp.json\").read_text() == '{\"mcpServers\": {}}'\n-    rule = (temp_dir / \".cursor\" / \"rules\" / \"nasde-judge.mdc\").read_text()\n-    assert \"alwaysApply: true\" in rule\n-    assert \"Be strict.\" in rule\n-    assert \"--approve-mcps\" in cmd\n-    assert cmd[cmd.index(\"--add-dir\") + 1] == str(workspace)\n-    assert not (workspace / \".cursor\").exists()\n+    try:\n+        assert (temp_dir / \".cursor\" / \"skills\" / \"my-skill\" / \"SKILL.md\").exists()\n+        assert (temp_dir / \".cursor\" / \"mcp.json\").read_text() == '{\"mcpServers\": {}}'\n+        rule = (temp_dir / \".cursor\" / \"rules\" / \"nasde-judge.mdc\").read_text()\n+        assert \"alwaysApply: true\" in rule\n+        assert \"Be strict.\" in rule\n+        assert \"--approve-mcps\" in cmd\n+        assert cmd[cmd.index(\"--add-dir\") + 1] == str(workspace)\n+        assert not (workspace / \".cursor\").exists()\n+    finally:\n+        shutil.rmtree(temp_dir, ignore_errors=True)\n+\n+\n+def test_cursor_backend_cleans_temp_dir_when_staging_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -\u003e None:\n+    staged_dir = tmp_path / \"nasde_eval_staged\"\n+    staged_dir.mkdir()\n+    monkeypatch.setattr(\n+        \"nasde_toolkit.evaluator_backends.cursor_subprocess.tempfile.mkdtemp\", lambda prefix: str(staged_dir)\n+    )\n+    workspace = tmp_path / \"workspace\"\n+    workspace.mkdir()\n \n-    import shutil\n+    with pytest.raises(FileNotFoundError):\n+        CursorSubprocessBackend()._build_command_with_context(\n+            workspace_path=workspace,\n+            eval_config=EvaluationConfig(mcp_config=\"missing_mcp.json\"),\n+            project_root=tmp_path,\n+            trial_dir=None,\n+        )\n \n-    shutil.rmtree(temp_dir, ignore_errors=True)\n+    assert not staged_dir.exists()\n \n \n def test_cursor_backend_warns_on_allowed_tools(capsys: pytest.CaptureFixture[str]) -\u003e None:\n@@ -432,3 +452,53 @@ def test_cursor_backend_warns_on_allowed_tools(capsys: pytest.CaptureFixture[str\n def test_cursor_backend_silent_without_allowed_tools(capsys: pytest.CaptureFixture[str]) -\u003e None:\n     CursorSubprocessBackend()._warn_unsupported_options(EvaluationConfig(max_turns=5))\n     assert capsys.readouterr().out == \"\"\n+\n+\n+def _stub_cursor_backend(monkeypatch: pytest.MonkeyPatch) -\u003e tuple[CursorSubprocessBackend, dict]:\n+    backend = CursorSubprocessBackend()\n+    captured: dict = {}\n+\n+    async def fake_run(cmd: list[str], cwd: Path, env: dict[str, str]) -\u003e str:\n+        captured[\"cmd\"] = cmd\n+        captured[\"cwd\"] = cwd\n+        captured[\"cwd_existed\"] = cwd.exists()\n+        return \"{}\"\n+\n+    monkeypatch.setattr(backend, \"_run_subprocess\", fake_run)\n+    monkeypatch.setattr(backend, \"validate_cli_installed\", lambda: None)\n+    monkeypatch.setattr(backend, \"validate_auth\", lambda: None)\n+    return backend, captured\n+\n+\n+def test_cursor_run_evaluation_with_context_uses_temp_cwd_and_cleans_up(\n+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n+) -\u003e None:\n+    import asyncio\n+\n+    backend, captured = _stub_cursor_backend(monkeypatch)\n+    workspace = tmp_path / \"ws\"\n+    workspace.mkdir()\n+    config = EvaluationConfig(backend=\"cursor\", append_system_prompt=\"be strict\")\n+\n+    asyncio.run(backend.run_evaluation(\"the prompt\", workspace, config, tmp_path))\n+\n+    assert captured[\"cwd\"] != workspace\n+    assert captured[\"cwd_existed\"]\n+    assert captured[\"cmd\"][-2:] == [\"--\", \"the prompt\"]\n+    assert str(workspace) in captured[\"cmd\"]\n+    assert not captured[\"cwd\"].exists()\n+\n+\n+def test_cursor_run_evaluation_without_context_runs_in_workspace(\n+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch\n+) -\u003e None:\n+    import asyncio\n+\n+    backend, captured = _stub_cursor_backend(monkeypatch)\n+    workspace = tmp_path / \"ws\"\n+    workspace.mkdir()\n+\n+    asyncio.run(backend.run_evaluation(\"the prompt\", workspace, EvaluationConfig(backend=\"cursor\"), tmp_path))\n+\n+    assert captured[\"cwd\"] == workspace\n+    assert captured[\"cmd\"][-2:] == [\"--\", \"the prompt\"]\n", "t_econ": "@@ -28,7 +28,6 @@ def _write_trial(\n     tokens: int,\n     cost: float,\n     effort: str = \"\",\n-    cost_source: str | None = None,\n ) -\u003e None:\n     trial = job / name\n     trial.mkdir(parents=True)\n@@ -44,7 +43,6 @@ def _write_trial(\n                 \"groups\": [{\"dominant\": True, \"normalized_score_mean\": score}],\n                 \"token_usage\": {\"total_tokens\": tokens},\n                 \"cost_usd\": cost,\n-                \"cost_source\": cost_source,\n             }\n         )\n     )\n@@ -247,42 +245,3 @@ def test_economics_row_carries_model_name(tmp_path: Path) -\u003e None:\n \n     rows = _collect_economics_rows(job)\n     assert {row[\"model\"] for row in rows} == {\"gpt-6.1-sol\", \"claude-sonnet-5-5\"}\n-\n-\n-def test_economics_row_flags_harbor_estimated_cost(tmp_path: Path) -\u003e None:\n-    job = tmp_path / \"job\"\n-    _write_trial(job, \"t__a\", \"cursor-vanilla\", \"cursor/new-model\", 0.7, 1000, 1.0, cost_source=\"harbor:litellm\")\n-    _write_trial(job, \"t__b\", \"cursor-vanilla\", \"cursor/composer-2.5\", 0.7, 1000, 1.0, cost_source=\"pricing.toml\")\n-    _write_trial(job, \"t__c\", \"claude-vanilla\", \"claude-sonnet-5-5\", 0.7, 1000, 1.0)\n-\n-    flags = {row[\"model\"]: row[\"harbor_estimated\"] for row in _collect_economics_rows(job)}\n-    assert flags == {\"cursor/new-model\": True, \"cursor/composer-2.5\": False, \"claude-sonnet-5-5\": False}\n-\n-\n-def test_print_job_summary_marks_harbor_estimated_cost(\n-    tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch\n-) -\u003e None:\n-    _wide_console(monkeypatch)\n-    job = tmp_path / \"job\"\n-    _write_trial(job, \"t__a\", \"cursor-vanilla\", \"cursor/new-model\", 0.7, 1000, 1.5, cost_source=\"harbor:litellm\")\n-\n-    _print_job_summary(_job_result(n_completed=1), job)\n-\n-    out = _flat(capsys.readouterr().out)\n-    assert \"$1.50*\" in out\n-    assert \"Harbor's estimate\" in out\n-\n-\n-def test_print_job_summary_has_no_estimate_marker_for_catalog_cost(\n-    tmp_path: Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch\n-) -\u003e None:\n-    _wide_console(monkeypatch)\n-    job = tmp_path / \"job\"\n-    _write_trial(job, \"t__a\", \"claude-vanilla\", \"claude-sonnet-5-5\", 0.7, 1000, 1.5, cost_source=\"pricing.toml\")\n-\n-    _print_job_summary(_job_result(n_completed=1), job)\n-\n-    out = _flat(capsys.readouterr().out)\n-    assert \"$1.50\" in out\n-    assert \"$1.50*\" not in out\n-    assert \"Harbor's estimate\" not in out\n", "adr": "@@ -66,13 +66,11 @@ flags.\n \n    `append_system_prompt` uses a rule because rules are the documented CLI\n    mechanism (\"The CLI agent supports the same rules system as the editor\",\n-   cursor.com/docs/cli/using). PENDING: an e2e marker check that headless\n-   `-p --mode ask` loads an always-apply rule from the temp cwd has not been\n-   run. The real-CLI flag check (`--trust`, `--mode ask`, `--add-dir`,\n-   `--approve-mcps`) and native `~/.cursor/skills` discovery have not been run\n-   against a real cursor-agent either; they gate release, not merge. A\n-   prompt-prefix fallback (a user-turn instruction rather than a system-level\n-   one) is not implemented.\n+   cursor.com/docs/cli/using). An e2e marker check confirms that headless\n+   `-p --mode ask` loads an always-apply rule from the temp cwd. If it does\n+   not, the text is put at the start of the judge prompt instead. That is a\n+   user-turn instruction rather than a system-level one, but it always\n+   arrives.\n \n    Alternative considered: a `sessionStart` hook returning\n    `additional_context`, which the docs describe as added to the initial\n@@ -112,9 +110,6 @@ flags.\n    Gemini. When a `cursor/*` model is not in the catalog, nasde falls back to\n    the trajectory's `final_metrics.total_cost_usd` and records `cost_source`\n    so the figure is traceable. The fallback applies to Cursor agents only.\n-   The `nasde run` summary marks such a figure with `*` and a footnote, so a\n-   Harbor estimate is never mistaken for a catalog price (Codex and Gemini\n-   never show a cost that is not from the catalog, so they need no marker).\n \n    Alternative considered: pass the resolved catalog rates into `CursorCli`'s\n    `pricing` kwarg, so Harbor, Opik and nasde share one rate source. Rejected:\n@@ -132,43 +127,17 @@ flags.\n    `ConfigurableCursor` attaches per-step `metrics` (tokens + cost) from\n    `cursor-agent`'s per-call `usage` events, giving Cursor the same per-step\n    Opik spans and trace cost roll-up Claude has.\n-9. **Deliberately unchanged (reviewed, not done).**\n-   - *Model-name normalization.* `cursor/\u003cslug\u003e` is validated by Harbor only\n-     as `provider/model`. A bare slug (`composer-2.5`) fails in every trial,\n-     after the image build, with Harbor's `ValueError`; nasde adds no\n-     preflight and does not rewrite the model. This matches Gemini, whose\n-     agent has the same `provider/model` rule and no nasde check, and keeps one\n-     rule per family instead of a Cursor-only exception. Considered: reject\n-     unless `cursor/`, prepend `cursor/` to bare slugs, always normalize to\n-     `cursor/\u003cslug\u003e`, an override of Harbor's `_model_arg`, and a per-family\n-     normalizer (which would also change Codex and Gemini). The cost of\n-     leaving it: a late failure for a bare slug, and a null `cost_usd` (not an\n-     error) for a wrong provider such as `anthropic/claude-opus-5-5`, because\n-     pricing and the Harbor fallback key on `cursor/`. Revisit with the\n-     per-family normalizer if it bites.\n-   - *Judge-model stamp.* The judge's `evaluator_model` stamp is the raw\n-     `[evaluation] model`, so a Cursor judge serving `claude-opus-5-5` is\n-     stamped like the Claude judge and their evaluations can share a cluster\n-     in `assessment_summary.json`. A `cursor/` stamp or a backend-aware\n-     grouping key was considered and rejected: judge execution is moving to\n-     Harbor, which will own judge identity and model naming, so a nasde-side\n-     fix would be thrown away. Until then, do not mix judge backends within one\n-     job when comparing scores.\n \n ## Consequences\n \n - Cursor trials get tokens, cost, Opik spans and native skills on par with\n   Claude.\n - Judge differences from Claude are explicit: fixed read-only tool set, no\n-  turn cap, system prompt delivered as a rule file (unverified until the pending\n-  e2e marker check is run; no prompt-prefix fallback), chats persisted locally.\n+  turn cap, system prompt delivered as a rule file (or a prompt prefix if the\n+  e2e marker check fails), chats persisted locally.\n - Opik and the trajectory show Harbor's cost; nasde's summaries show the\n   catalog cost. A `pricing.toml` override (e.g. the Teams Cursor Token Rate)\n   changes only nasde's figure \u2014 the same as for every other agent.\n-- A Cursor model without the `cursor/` prefix fails per trial (as for Gemini);\n-  a wrong provider silently loses the catalog price. See Decision 9.\n-- Mixing judge backends that serve the same model name in one job averages\n-  them together. See Decision 9.\n - `cost_source` is a new economics field (all agents; `\"pricing.toml\"` for\n   catalog-priced trials).\n - `[[skill]]`/`[nasde.plugin]` skills also reach every agent's\n", "spec": "@@ -95,7 +95,7 @@ with a leading `cursor/` stripped. Result text parsed from the JSON `result` fie\n | `max_turns` | Ignored silently (always set via default 60); documented. |\n | `skills_dir` | Temp cwd `.cursor/skills/` + `--add-dir \u003cworkspace\u003e` (same as Claude's temp-dir trick). |\n | `mcp_config` | Copied to temp cwd `.cursor/mcp.json` + `--approve-mcps` + `--add-dir \u003cworkspace\u003e`. |\n-| `append_system_prompt` | Always-apply rule `.cursor/rules/nasde-judge.mdc` in temp cwd. PENDING: the e2e marker check that `-p --mode ask` loads it has not been run; the prompt-prefix fallback is not implemented. Hooks rejected (ADR-015 \u00a76). |\n+| `append_system_prompt` | Always-apply rule `.cursor/rules/nasde-judge.mdc` in temp cwd. An e2e marker check confirms that `-p --mode ask` loads it; if not, the text goes at the start of the judge prompt instead. Hooks rejected (ADR-015 \u00a76). |\n | trial dir (`include_trajectory` / diff) | `--add-dir \u003ctrial_dir\u003e` |\n | `--no-session-persistence` | No equivalent; Cursor keeps the chat locally. Accepted. |\n | Auth | Non-fatal like Claude: dim note when `CURSOR_API_KEY` unset (relies on `cursor-agent login`). |\n@@ -130,11 +130,6 @@ variant's injected `AGENTS.md` as a rule, as the Codex judge does (Claude:\n - **Provenance:** economics gain `cost_source`: `\"pricing.toml\"`,\n   `\"harbor:\u003cextra.cost_source\u003e\"` (e.g. `harbor:cursor_pricing`,\n   `harbor:litellm`), or `null`. Yellow warning on fallback.\n-- **Run summary:** the `nasde run` economics table marks a row whose trials\n-  used the Harbor estimate (`cost_source` starting `harbor:`) with `*` after the\n-  cost, plus a footnote. Catalog-priced rows and other agents are unchanged.\n-  `pricing_used.json` and the \"Pricing used\" table stay catalog-only; per-trial\n-  provenance is in `assessment_summary.json` / `metrics.json`.\n - **Token fix:** `extract_token_usage` reads cache writes from\n   `extra.total_cache_creation_input_tokens`, falling back to\n   `extra.usage_totals.cacheWriteTokens` (Cursor).\n@@ -209,22 +204,6 @@ E2E (each run individually authorized \u2014 spends tokens):\n    in headless `--yolo --print` mode that the agent reads it from\n    `~/.cursor/skills/`. ADR-012 exists because a cwd route silently failed.\n \n-## Deliberately not done\n-\n-Reviewed after implementation; recorded in ADR-015 \u00a79.\n-\n-- **No model-name preflight or normalization.** A Cursor model must be written\n-  `cursor/\u003cslug\u003e`. A bare slug fails per trial in Harbor (`provider/model`\n-  rule), exactly like Gemini, and nasde adds no check or rewrite so the\n-  families stay consistent. A wrong provider (`anthropic/...`) runs but gets a\n-  null `cost_usd`. Revisit together with a per-family normalizer\n-  (Codex strips the prefix, Gemini needs `google/`) if it bites.\n-- **No judge-model stamp change.** `evaluator_model` stays the raw\n-  `[evaluation] model`. A Cursor judge and the Claude judge serving the same\n-  model name can share a cluster; do not mix judge backends in one job. Judge\n-  execution is moving to Harbor, which will own judge identity, so a nasde-side\n-  stamp or grouping change is not worth building.\n-\n ## Out of scope\n \n Rules support (`.claude/rules`, `.cursor/rules`) for any agent (the judge's\n", "plan": "@@ -1526,13 +1526,3 @@ Needs `CURSOR_API_KEY` only (`--without-eval` skips the Claude judge): `source s\n \n Create a throwaway, uncommitted variant `examples/refactoring-skill/variants/cursor-refactoring-skill/`: `variant.toml` (`agent = \"cursor\"`, `model = \"cursor/composer-2.5\"`), `AGENTS.md` and `agents_skills/` copied from `codex-refactoring-skill/`, with `agents_skills/` renamed to `cursor_skills/`. Run it on one task with `--without-eval`.\n Check: `agent/trajectory.json` shows the agent reading `~/.cursor/skills/refactor/SKILL.md` (`rg -n '\\.cursor/skills/refactor' \u003ctrial\u003e/agent/trajectory.json`). No hit \u2192 stop and report to the user; do not switch to a cwd route without a decision (ADR-015 \u00a73). Delete the throwaway variant afterwards.\n-\n----\n-\n-### Task 10: Post-review follow-ups (as built)\n-\n-Raised by the final whole-branch review; decisions recorded in ADR-015 \u00a79 and the design's \"Deliberately not done\".\n-\n-- [x] **Run summary marks Harbor-estimated costs.** `runner._accumulate_economics` records whether any trial's `cost_source` starts with `harbor:`; `_finalize_economics_row` exposes `harbor_estimated`; `_print_economics_table` appends `*` to the cost; `_print_harbor_estimate_note` prints the footnote. Tests in `tests/test_runner_economics.py`. CHANGELOG entry updated.\n-- [x] **Not done \u2014 model-name preflight/normalization.** Kept consistent with Gemini (Harbor's `provider/model` rule, no nasde check). Documented as a known limitation.\n-- [x] **Not done \u2014 judge-model stamp.** Judge execution is moving to Harbor, which will own judge identity; documented as a known limitation (do not mix judge backends in one job).\n", "skill_runner": "@@ -66,6 +66,10 @@ The script exports `CLAUDE_CODE_OAUTH_TOKEN`. This is required for both Claude v\n \n The OAuth scripts only **validate** `~/.codex/auth.json` (or `%USERPROFILE%\\.codex\\auth.json`) \u2014 `nasde` then opts Harbor into uploading it into the sandbox (it sets `CODEX_FORCE_AUTH_JSON=true` when no API key is present but the file exists; harbor 0.13's Codex agent otherwise defaults to `OPENAI_API_KEY` and would write an empty key). API key always takes priority over OAuth when both are present.\n \n+#### Cursor CLI\n+\n+Cursor authenticates only with an API key: `export CURSOR_API_KEY=...` (or put it in the project `.env`), or `source \u003cSKILL_SCRIPTS\u003e/export_cursor_api_key.sh`. Use `agent = \"cursor\"` with a `cursor/` model (e.g. `cursor/composer-2.5`) and `AGENTS.md` for instructions. A Cursor agent run with the default Claude judge needs Claude auth as well; `[evaluation] backend = \"cursor\"` with `model = \"cursor/claude-opus-5-5\"` (or `--eval-backend cursor`) judges with `cursor-agent` instead.\n+\n #### Gemini CLI\n \n | OS / shell | OAuth (Google account) | API key |\n@@ -77,21 +81,9 @@ The OAuth scripts only **validate** `~/.codex/auth.json` (or `%USERPROFILE%\\.cod\n \n The OAuth scripts export `GEMINI_OAUTH_CREDS` (the raw JSON) \u2014 `ConfigurableGemini` reads that env var and injects credentials into the sandbox. API key always takes priority over OAuth.\n \n-#### Cursor CLI\n-\n-Cursor authenticates only with an API key (`CURSOR_API_KEY`, created in the Cursor dashboard under Integrations \u2192 API keys) \u2014 there is no OAuth path.\n-\n-| OS / shell | Command |\n-|---|---|\n-| macOS | `source scripts/export_cursor_api_key.sh` (keeps an exported key, else reads Keychain entry \"cursor-api-key\"), or `export CURSOR_API_KEY=...` |\n-| Linux / WSL | `export CURSOR_API_KEY=...`, or `source scripts/export_cursor_api_key.sh` |\n-| Windows PowerShell | `. scripts\\export_cursor_api_key.ps1`, or `$env:CURSOR_API_KEY = '...'` |\n-\n-Alternatively put `CURSOR_API_KEY=...` in `.env` in the benchmark project dir (or its parent, only when the project dir has no `.env`); `nasde run` reads it itself. The script lives in the nasde-toolkit repo's `scripts/`, not in `\u003cSKILL_SCRIPTS\u003e`.\n-\n ### Combined setup for cross-agent runs\n \n-Resolve `\u003cSKILL_SCRIPTS\u003e` first, then run all four (the Cursor script lives in the nasde-toolkit repo's `scripts/`, not in `\u003cSKILL_SCRIPTS\u003e`; run it from a checkout, or use `CURSOR_API_KEY` / `.env`).\n+Resolve `\u003cSKILL_SCRIPTS\u003e` first, then run the ones you need.\n \n **macOS / Linux / Windows WSL:**\n ```bash\n@@ -99,7 +91,7 @@ SKILL_SCRIPTS=~/.claude/skills/nasde-benchmark-runner/scripts   # adjust if --sc\n source $SKILL_SCRIPTS/export_oauth_token.sh         # Claude (subscription)\n source $SKILL_SCRIPTS/export_codex_oauth_token.sh   # Codex (subscription) \u2014 or: export CODEX_API_KEY=...\n source $SKILL_SCRIPTS/export_gemini_oauth_token.sh  # Gemini (Google account) \u2014 or: export GEMINI_API_KEY=...\n-source scripts/export_cursor_api_key.sh            # Cursor (API key; from a nasde-toolkit checkout) \u2014 or: export CURSOR_API_KEY=...\n+source $SKILL_SCRIPTS/export_cursor_api_key.sh      # Cursor (API key) \u2014 or: export CURSOR_API_KEY=...\n ```\n \n **Windows PowerShell:**\n@@ -108,7 +100,7 @@ $SkillScripts = \"$env:USERPROFILE\\.claude\\skills\\nasde-benchmark-runner\\scripts\"\n . \"$SkillScripts\\export_oauth_token.ps1\"\n . \"$SkillScripts\\export_codex_oauth_token.ps1\"\n . \"$SkillScripts\\export_gemini_oauth_token.ps1\"\n-. scripts\\export_cursor_api_key.ps1   # Cursor (from a nasde-toolkit checkout) \u2014 or: $env:CURSOR_API_KEY = '...'\n+. \"$SkillScripts\\export_cursor_api_key.ps1\"\n ```\n \n ### Windows: cmd.exe\n@@ -227,6 +219,17 @@ model = \"gpt-6.1-sol\"\n ```\n This avoids accidentally inheriting the Claude model from `nasde.toml`.\n \n+### Running Cursor variants\n+\n+Cursor variants use `AGENTS.md` and require `CURSOR_API_KEY` (shell, project `.env`, or `source \u003cSKILL_SCRIPTS\u003e/export_cursor_api_key.sh`).\n+\n+**CRITICAL: Cursor model must use `cursor/` prefix** (e.g. `cursor/composer-2.5`), set via `--model` or `variant.toml` (`agent = \"cursor\"`).\n+\n+```bash\n+export CURSOR_API_KEY=your-key\n+nasde run --variant cursor-vanilla --model cursor/composer-2.5 -C path/to/benchmark\n+```\n+\n ### Running Gemini CLI variants\n \n Gemini variants use `GEMINI.md` (instead of `CLAUDE.md`) and require either `gemini login` (Google account) or `GEMINI_API_KEY`/`GOOGLE_API_KEY` (API billing).\n@@ -253,25 +256,6 @@ agent = \"gemini\"\n model = \"google/gemini-3-flash-preview\"\n ```\n \n-### Running Cursor CLI variants\n-\n-Cursor variants use `AGENTS.md` (injected into `/app/AGENTS.md`, like Codex) and require `CURSOR_API_KEY`. Because `AGENTS.md` is shared with Codex, the variant must declare `agent = \"cursor\"` in `variant.toml`. Skills go in `cursor_skills/\u003cname\u003e/SKILL.md` (with `---` YAML frontmatter); they are registered natively into `~/.cursor/skills`.\n-\n-**CRITICAL: Cursor model must use the `cursor/` prefix** (e.g. `cursor/composer-2.5`; also bundled with prices: `cursor/claude-opus-5-5`, `cursor/claude-sonnet-5-5`). Use the base slug and set effort with `--effort` / `reasoning_effort` (`low`/`medium`/`high`/`xhigh`/`max`), not effort-suffixed slugs.\n-\n-```bash\n-source scripts/export_cursor_api_key.sh \u0026\u0026 source scripts/export_oauth_token.sh \u0026\u0026 \\\n-  nasde run --variant cursor-vanilla --model cursor/composer-2.5 -C path/to/benchmark\n-```\n-\n-**Setting model in variant.toml** (preferred over --model flag):\n-```toml\n-agent = \"cursor\"\n-model = \"cursor/composer-2.5\"\n-```\n-\n-To judge with Cursor instead of Claude, set `[evaluation] backend = \"cursor\"` (or `nasde eval --eval-backend cursor`); the judge runs read-only (`--mode ask`) and needs the `cursor-agent` CLI plus `CURSOR_API_KEY`/login. Costs for unbundled `cursor/*` models fall back to Harbor's estimate (see `cost_source` in `assessment_summary.json`). Cursor Teams/Enterprise users can add their Cursor Token Rate with a `pricing.toml` override.\n-\n ### Cross-agent comparison (Claude vs Codex vs Gemini vs Cursor)\n \n Set up all auth tokens first (see Authentication setup above), then run:\n@@ -319,8 +303,8 @@ When using `CLAUDE_CODE_OAUTH_TOKEN` (Claude subscription \u2014 no per-token cost)\n - **API key** (`GEMINI_API_KEY`): billed per-token through Google AI Studio. Ask before running.\n - **Vertex AI** (`GOOGLE_API_KEY`): billed through Google Cloud. Ask before running.\n \n-**Cursor CLI variants:**\n-- **API key** (`CURSOR_API_KEY`): billed against the Cursor account's usage/plan. Always ask before running.\n+**Cursor variants:**\n+- **API key** (`CURSOR_API_KEY`): billed against your Cursor plan; Composer models draw from the plan's included pool first. Ask before running.\n \n Task estimated times are derived from `task.toml [agent] timeout_sec` (timeout_sec / 60 is a rough upper bound; agents typically finish faster). When `--tasks` filters are used, count only selected tasks.\n \n@@ -548,13 +532,6 @@ Common causes:\n - **Node.js errors** \u2014 Gemini CLI requires Node.js 22+. Check the Docker image includes nvm setup\n - **DNS resolution failures** \u2014 cloud sandboxes may not resolve `generativelanguage.googleapis.com`. ConfigurableGemini auto-fixes this, but custom configs may not\n \n-### Cursor trial fails immediately (reward 0, 0/100)\n-\n-Common causes:\n-- **`CURSOR_API_KEY` missing** \u2014 `nasde run` aborts with a message naming both routes: a key in `.env` (project dir, or its parent when the project dir has none) or `source scripts/export_cursor_api_key.sh`\n-- **Model without the `cursor/` prefix** \u2014 Harbor requires `provider/model_name`\n-- **Unknown effort level** \u2014 Harbor/Cursor reject it at agent construction; try `low`/`medium`/`high`/`xhigh`/`max`\n-\n ### Trial reward is 0 but code looks correct\n \n Read the verifier output:\n", "readme": "@@ -20,7 +20,7 @@ Your team runs AI coding agents \u2014 but **which setup is actually best for *your\n \n The decisions that matter are getting expensive: **which provider, which model, which configuration** \u2014 each with a different quality-per-dollar trade-off. NASDE measures your **whole harness** \u2014 the agent, its skills, its MCP servers, against *your* tasks \u2014 and reports not just **how good** the output is, but **how many tokens and how many dollars** it took, per model and per provider. That's the data behind a real decision: where to invest, which model to standardize on, and when a migration actually pays off.\n \n-It runs on your own machine with a subscription you already have. **Today** it drives Claude Code, the Codex CLI, the Gemini CLI, and Cursor (`cursor-agent`); **planned:** Pi and router-based setups.\n+It runs on your own machine with a subscription you already have. **Today** it drives Claude Code, the Codex CLI, the Gemini CLI, and Cursor's `cursor-agent`; **planned:** Pi and router-based setups.\n \n ## What NASDE does \u2014 in four steps\n \n@@ -43,21 +43,6 @@ One task, three Claude models \u00d7 three configurations (vanilla, a hint in `CLAUD\n \n On this task Opus 5 with a `CLAUDE.md` hint outscores every Fable 5 configuration at roughly half the cost, and the same skill helps one model while hurting another \u2014 the kind of answer you only get by measuring on your own tasks. Full experiment: [`examples/ddd-architectural-challenges`](https://github.com/NoesisVision/nasde-toolkit/tree/main/examples/ddd-architectural-challenges).\n \n-### Pricing overrides (e.g. Cursor Teams)\n-\n-Costs come from a bundled price catalog; override any model per user (`~/.nasde/pricing.toml`) or per project (`\u003cproject\u003e/pricing.toml`). The bundled `cursor/*` entries use Cursor's list rates, so Teams/Enterprise users can add their Cursor Token Rate:\n-\n-```toml\n-# ~/.nasde/pricing.toml \u2014 Cursor Teams/Enterprise: list + $0.25/M Cursor Token Rate\n-[models.\"cursor/claude-opus-5-5\"]\n-input_per_1m = 4.25\n-output_per_1m = 20.25\n-cached_input_per_1m = 0.45\n-cache_write_per_1m = 5.25\n-as_of = \"2026-11-23\"\n-source = \"https://cursor.com/docs/models-and-pricing (+ Teams Cursor Token Rate)\"\n-```\n-\n ## \ud83d\udcd6 Documentation\n \n **Full documentation lives at \u2192 [noesisvision.github.io/nasde-toolkit](https://noesisvision.github.io/nasde-toolkit/)**\n@@ -105,7 +90,20 @@ The `nasde-benchmark-from-history` skill proposes a good candidate and scaffolds\n nasde run --all-variants -C path/to/generated-benchmark\n ```\n \n-**Start small** \u2014 one task is enough to validate the loop end to end. Your existing `claude` / `codex` / `gemini` CLI auth covers it (a Claude Max or ChatGPT Plus subscription is enough). API keys work too; Cursor runs use `CURSOR_API_KEY`.\n+**Start small** \u2014 one task is enough to validate the loop end to end. Your existing `claude` / `codex` / `gemini` CLI auth covers it (a Claude Max or ChatGPT Plus subscription is enough). API keys work too. Cursor variants use `CURSOR_API_KEY` (`source scripts/export_cursor_api_key.sh`).\n+\n+**Pricing overrides** \u2014 nasde ships list prices; override them per project (`pricing.toml`) or per user (`~/.nasde/pricing.toml`). For example, Cursor Teams/Enterprise users add the Cursor Token Rate:\n+\n+```toml\n+# ~/.nasde/pricing.toml \u2014 Cursor Teams/Enterprise: list + $0.25/M Cursor Token Rate\n+[models.\"cursor/claude-opus-5-5\"]\n+input_per_1m = 4.25\n+output_per_1m = 20.25\n+cached_input_per_1m = 0.45\n+cache_write_per_1m = 5.25\n+as_of = \"2026-11-23\"\n+source = \"https://cursor.com/docs/models-and-pricing (+ Teams Cursor Token Rate)\"\n+```\n \n \u2192 Full walkthrough: **[Quick Start](https://noesisvision.github.io/nasde-toolkit/getting-started/quick-start/)** \u00b7 **[Authentication \u0026 Opik](https://noesisvision.github.io/nasde-toolkit/reference/authentication/)**\n \n", "changelog": "@@ -21,8 +21,7 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.\n   per-step tokens and cost. Bundled prices for `cursor/composer-2.5`,\n   `cursor/claude-opus-5-5` and `cursor/claude-sonnet-5-5` (list rates, no\n   Teams surcharge); other `cursor/*` models fall back to Harbor's estimate.\n-  Every trial's economics gain `cost_source`, and the `nasde run` cost table\n-  marks Harbor-estimated costs with `*`. See ADR-015. ([#13])\n+  Every trial's economics gain `cost_source`. See ADR-015. ([#NN])\n \n ### Changed\n - **Bundled Codex examples run on `gpt-6.1-sol`.** Every Codex variant in the\n@@ -752,5 +751,5 @@ Initial release under the **nasde-toolkit** name (rebrand from\n [#88]: https://github.com/NoesisVision/nasde-toolkit/pull/88\n [#89]: https://github.com/NoesisVision/nasde-toolkit/pull/89\n [#90]: https://github.com/NoesisVision/nasde-toolkit/pull/90\n-[#13]: https://github.com/krzykrucz/nasde-toolkit/pull/13\n+[#NN]: https://github.com/NoesisVision/nasde-toolkit/pull/NN\n [gh-litellm-2026-04]: https://github.com/BerriAI/litellm/security/advisories/GHSA-xqmj-j6mv-4862\n"}</script>
+</body>
+</html>
