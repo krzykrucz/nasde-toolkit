@@ -138,8 +138,9 @@ def _prepare_task_environments(config: ProjectConfig, variant_dir: Path) -> tupl
       Claude stays byte-identical and tested.
     - ``extra_skill_dirs`` — the same plugin / ``[[skill]]`` skill directories
       as a host-path list, fed to **Codex/Gemini/Cursor** through Harbor's native
-      ``config.agent.skills`` (those CLIs scan only a HOME-scoped dir, never the
-      ``/app`` cwd the sandbox map targets). The claude-vs-native choice is made
+      ``config.agent.skills`` (Codex/Gemini scan only a HOME-scoped dir, never the
+      ``/app`` cwd the sandbox map targets; ``cursor-agent`` also reads workspace
+      skill dirs, so these skills may be visible twice — unverified). The claude-vs-native choice is made
       per agent at merge time in ``_refresh_agent_skills``. See ADR-012.
 
     The ``[[skill]]`` array is resolved twice (once per channel — the Claude
@@ -393,13 +394,18 @@ _AGENT_SKILLS_SUBDIR = {"codex": "agents_skills", "gemini": "gemini_skills", "cu
 def _collect_native_skill_dirs(variant_dir: Path, agent_type: str) -> list[str]:
     """Return host skill-dir paths to hand to Harbor's native skill injection.
 
-    Codex, Gemini and Cursor auto-discover skills only from a HOME-scoped location
-    (``$HOME/.agents/skills`` for Codex, ``~/.gemini/skills`` for Gemini,
-    ``~/.cursor/skills`` for Cursor), never
+    Codex and Gemini auto-discover skills only from a HOME-scoped location
+    (``$HOME/.agents/skills`` for Codex, ``~/.gemini/skills`` for Gemini), never
     from a ``.agents/skills`` / ``.gemini/skills`` dir sitting in the agent's
     ``/app`` cwd. Uploading skill files there via ``sandbox_files`` (the old
     path) put them where the CLI never scans, so they were never registered as
     native skills — the agent only found them by reading the file by hand.
+
+    Cursor takes the same route (``~/.cursor/skills``), but ``cursor-agent`` also
+    reads workspace skill dirs (``.cursor/skills``, ``.claude/skills``,
+    ``.agents/skills``, ...), so ``[[skill]]`` / ``[nasde.plugin]`` skills, which
+    are also staged into ``/app/.claude/skills/``, may be visible twice
+    (unverified, pending a real run).
 
     Harbor's blessed mechanism is ``config.agent.skills`` (a list of host skill
     dirs). At trial time Harbor uploads each into the container's ``skills_dir``,

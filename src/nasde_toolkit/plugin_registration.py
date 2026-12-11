@@ -19,9 +19,12 @@ the plugin's MCP server in the task's Harbor config.
 
 For **Codex/Gemini/Cursor** the same skill *directories* are resolved by
 :func:`collect_referenced_skill_dirs` / :func:`collect_plugin_skill_dirs` and
-fed to Harbor's native ``config.agent.skills`` instead — those CLIs scan only a
-HOME-scoped dir (``$HOME/.agents/skills``, ``~/.gemini/skills``, ``~/.cursor/skills``), never the
-``/app`` cwd the sandbox map targets. See ADR-012.
+fed to Harbor's native ``config.agent.skills`` instead — Codex/Gemini scan only a
+HOME-scoped dir (``$HOME/.agents/skills``, ``~/.gemini/skills``), never the
+``/app`` cwd the sandbox map targets. Cursor is injected the same way
+(``~/.cursor/skills``), but ``cursor-agent`` also reads workspace skill dirs, so
+these skills, which are also staged into ``/app/.claude/skills/``, may be visible
+twice (unverified, pending a real run). See ADR-012.
 """
 
 from __future__ import annotations

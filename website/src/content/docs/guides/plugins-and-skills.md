@@ -42,7 +42,8 @@ The **whole** skill directory (including `references/`) is staged into the sandb
 Each agent family auto-discovers skills from a different place, so Nasde delivers them where the CLI actually looks (you don't manage this — but it's worth knowing where your skill files end up):
 
 - **Claude Code** discovers from the project, so its skills land in `/app/.claude/skills/`.
-- **Codex**, **Gemini** and **Cursor** auto-discover skills only from a HOME-scoped directory — `$HOME/.agents/skills/` for Codex, `~/.gemini/skills/` for Gemini, `~/.cursor/skills/` for Cursor. Nasde routes Codex/Gemini/Cursor skills there through the agent's native skill-injection (not into the project directory, where the CLI would never scan them). See [ADR-012](https://github.com/NoesisVision/nasde-toolkit/blob/main/docs/adr/012-native-codex-gemini-skill-injection.md).
+- **Codex** and **Gemini** auto-discover skills only from a HOME-scoped directory — `$HOME/.agents/skills/` for Codex, `~/.gemini/skills/` for Gemini. Nasde routes Codex/Gemini skills there through the agent's native skill-injection (not into the project directory, where the CLI would never scan them).
+- **Cursor** skills are routed through the same native injection into `~/.cursor/skills/`. `cursor-agent` also reads workspace skill dirs, so `[[skill]]` / `[nasde.plugin]` skills, which are also staged into `/app/.claude/skills/`, may be visible twice (unverified, pending a real run). See [ADR-012](https://github.com/NoesisVision/nasde-toolkit/blob/main/docs/adr/012-native-codex-gemini-skill-injection.md).
 
 This applies to all three skill sources for Codex/Gemini/Cursor: a variant's `agents_skills/` / `gemini_skills/` / `cursor_skills/` snapshot, a `[[skill]]` reference, and a `[nasde.plugin]`'s own skills.
 

@@ -339,9 +339,12 @@ Harbor natively handles auth, MCP servers, model selection, and timeout for all 
 ### Skill routing per agent (ADR-012)
 
 Claude Code discovers skills from its working directory, so Claude skills ride `sandbox_files`
-into `/app/.claude/skills/<name>/` (and `~/.claude/skills/<name>/`). Codex, Gemini and Cursor discover
-skills **only from a HOME-scoped directory** (`$HOME/.agents/skills`, `~/.gemini/skills`, `~/.cursor/skills`), never
-from `/app`. Their skills are therefore not uploaded as sandbox files: nasde lists the skill
+into `/app/.claude/skills/<name>/` (and `~/.claude/skills/<name>/`). Codex and Gemini discover
+skills **only from a HOME-scoped directory** (`$HOME/.agents/skills`, `~/.gemini/skills`), never
+from `/app`. Cursor is routed the same way (`~/.cursor/skills`), but `cursor-agent` also reads
+workspace skill dirs (`.cursor/skills`, `.claude/skills`, `.agents/skills`, ...), so `[[skill]]` /
+`[nasde.plugin]` skills, which are also staged into `/app/.claude/skills/`, may be visible twice
+(unverified, pending a real run). Their skills are therefore not uploaded as sandbox files: nasde lists the skill
 directories in Harbor's native `config.agent.skills` (`runner._collect_native_skill_dirs`), and
 Harbor copies them into the HOME-scoped location inside the agent's `run()`. The list is
 regenerated each run and tracked via `_nasde_derived_skills`, so a removed skill drops out and a
