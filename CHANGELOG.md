@@ -23,7 +23,8 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
   `cursor/claude-opus-5-5` and `cursor/claude-sonnet-5-5` (list rates, no
   Teams/Enterprise Grok Build Token Rate); other `cursor/*` models fall back
   to Harbor's estimate.
-  Every trial's economics gain `cost_source`. See ADR-015. ([#18-krz])
+  Every trial's economics gain `cost_source`. The run summary marks
+  Harbor-estimated costs with `*`. See ADR-015. ([#18-krz])
 - Bundled prices for `claude-fable-5-2` ($8/$40 per 1M tokens; cache read
   $0.20 = 0.025x input), `gpt-6.2-astra` ($8/$40), `gpt-6.2-sol` ($2/$10),
   `gpt-6.1-terra` ($1/$5) and `gpt-5.4-nano` ($0.20/$1.25). Every existing

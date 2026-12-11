@@ -8,11 +8,15 @@ from pathlib import Path
 import pytest
 
 from nasde_toolkit.runner import (
+    _accumulate_economics,
     _collect_economics_rows,
+    _finalize_economics_row,
     _fmt_cost,
     _fmt_score,
     _fmt_tokens,
     _job_dir_from_config,
+    _print_economics_table,
+    _print_harbor_estimate_note,
     _print_job_summary,
     _sample_std,
     _short_label,
@@ -245,3 +249,57 @@ def test_economics_row_carries_model_name(tmp_path: Path) -> None:
 
     rows = _collect_economics_rows(job)
     assert {row["model"] for row in rows} == {"gpt-6.1-sol", "claude-sonnet-5-5"}
+
+
+def _row_from_trial_sources(sources: list[str | None]) -> dict:
+    groups: dict[tuple[str, str, str], dict] = {}
+    for source in sources:
+        _accumulate_economics(
+            groups,
+            {
+                "agent_name": "cursor-vanilla",
+                "model_name": "cursor/some-new-model",
+                "reasoning_effort": "",
+                "groups": [{"dominant": True, "normalized_score_mean": 0.5}],
+                "token_usage": {"total_tokens": 1000},
+                "cost_usd": None if source is None else 0.25,
+                "cost_source": source,
+            },
+        )
+    ((label, agg),) = groups.items()
+    return _finalize_economics_row(label, agg)
+
+
+@pytest.mark.parametrize(
+    ("sources", "expected"),
+    [
+        (["pricing.toml", "pricing.toml"], False),
+        (["pricing.toml", "harbor:litellm"], True),
+        (["harbor:cursor_table"], True),
+        ([None], False),
+    ],
+)
+def test_finalize_economics_row_flags_harbor_estimated(sources: list[str | None], expected: bool) -> None:
+    row = _row_from_trial_sources(sources)
+    assert row["harbor_estimated"] is expected
+
+
+def test_economics_table_marks_harbor_estimated_cost(capsys: pytest.CaptureFixture[str]) -> None:
+    _print_economics_table([_row_from_trial_sources(["harbor:litellm"])])
+    out = capsys.readouterr().out
+    assert "*" in out
+
+
+def test_economics_table_has_no_marker_for_catalog_cost(capsys: pytest.CaptureFixture[str]) -> None:
+    _print_economics_table([_row_from_trial_sources(["pricing.toml", "pricing.toml"])])
+    assert "*" not in capsys.readouterr().out
+
+
+def test_harbor_estimate_note_printed_only_when_flagged(capsys: pytest.CaptureFixture[str]) -> None:
+    _print_harbor_estimate_note([_row_from_trial_sources(["pricing.toml"])])
+    assert capsys.readouterr().out == ""
+    _print_harbor_estimate_note([_row_from_trial_sources(["harbor:litellm"])])
+    out = capsys.readouterr().out
+    assert "*" in out
+    assert "Harbor" in out
+    assert "pricing.toml" in out
