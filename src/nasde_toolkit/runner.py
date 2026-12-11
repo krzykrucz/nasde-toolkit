@@ -137,9 +137,10 @@ def _prepare_task_environments(config: ProjectConfig, variant_dir: Path) -> tupl
       **Claude** carrier (``/app/.claude/skills/...``), built unconditionally so
       Claude stays byte-identical and tested.
     - ``extra_skill_dirs`` — the same plugin / ``[[skill]]`` skill directories
-      as a host-path list, fed to **Codex/Gemini** through Harbor's native
-      ``config.agent.skills`` (those CLIs scan only a HOME-scoped dir, never the
-      ``/app`` cwd the sandbox map targets). The claude-vs-native choice is made
+      as a host-path list, fed to **Codex/Gemini/Cursor** through Harbor's native
+      ``config.agent.skills`` (Codex/Gemini scan only a HOME-scoped dir, never the
+      ``/app`` cwd the sandbox map targets; ``cursor-agent`` also reads workspace
+      skill dirs, so these skills may be visible twice — unverified). The claude-vs-native choice is made
       per agent at merge time in ``_refresh_agent_skills``. See ADR-012.
 
     The ``[[skill]]`` array is resolved twice (once per channel — the Claude
@@ -216,7 +217,7 @@ def _resolve_model(
     Priority: --model flag > variant.toml model. Every variant must
     declare a ``model`` field; the model defines the agent's behavior
     and cannot meaningfully default across agent families (claude,
-    codex, gemini). Raises SystemExit if no model is found.
+    codex, gemini, cursor). Raises SystemExit if no model is found.
     """
     if cli_model:
         return cli_model
@@ -270,6 +271,16 @@ def _ensure_auth(agent_import_path: str | None = None) -> None:
         ):
             return
         console.print("[red]ERROR: Set GEMINI_API_KEY, GOOGLE_API_KEY, or run 'gemini login' for OAuth[/red]")
+        raise SystemExit(1)
+    if _is_cursor_agent(agent_import_path):
+        if not os.environ.get("CURSOR_API_KEY") and os.environ.get("GROK_BUILD_API_KEY"):
+            os.environ["CURSOR_API_KEY"] = os.environ["GROK_BUILD_API_KEY"]
+        if os.environ.get("CURSOR_API_KEY"):
+            return
+        console.print(
+            "[red]ERROR: Set CURSOR_API_KEY or GROK_BUILD_API_KEY (export it or add it to .env in the "
+            "benchmark project dir or its parent), or run 'source scripts/export_cursor_api_key.sh'[/red]"
+        )
         raise SystemExit(1)
     if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         return
@@ -337,7 +348,7 @@ def _collect_sandbox_files(variant_dir: Path) -> dict[str, str]:
     """Build the sandbox_files map for a variant.
 
     Only Claude skills ride sandbox_files (its cwd ``.claude/skills/`` is a
-    discovery root). Codex/Gemini skills are NOT collected here — they go
+    discovery root). Codex/Gemini/Cursor skills are NOT collected here — they go
     through Harbor's native ``config.agent.skills`` list via
     ``_collect_native_skill_dirs`` / ``_refresh_agent_skills`` (see ADR-012).
     """
@@ -377,7 +388,7 @@ def _collect_claude_skills(variant_dir: Path, sandbox_files: dict[str, str]) -> 
             stage_skill_dir(skill_dir, sandbox_files)
 
 
-_AGENT_SKILLS_SUBDIR = {"codex": "agents_skills", "gemini": "gemini_skills"}
+_AGENT_SKILLS_SUBDIR = {"codex": "agents_skills", "gemini": "gemini_skills", "cursor": "cursor_skills"}
 
 
 def _collect_native_skill_dirs(variant_dir: Path, agent_type: str) -> list[str]:
@@ -389,6 +400,12 @@ def _collect_native_skill_dirs(variant_dir: Path, agent_type: str) -> list[str]:
     ``/app`` cwd. Uploading skill files there via ``sandbox_files`` (the old
     path) put them where the CLI never scans, so they were never registered as
     native skills — the agent only found them by reading the file by hand.
+
+    Cursor takes the same route (``~/.cursor/skills``), but ``cursor-agent`` also
+    reads workspace skill dirs (``.cursor/skills``, ``.claude/skills``,
+    ``.agents/skills``, ...), so ``[[skill]]`` / ``[nasde.plugin]`` skills, which
+    are also staged into ``/app/.claude/skills/``, may be visible twice
+    (unverified, pending a real run).
 
     Harbor's blessed mechanism is ``config.agent.skills`` (a list of host skill
     dirs). At trial time Harbor uploads each into the container's ``skills_dir``,
@@ -439,20 +456,20 @@ def _warn_if_skill_frontmatter_malformed(skill_md: Path, agent_type: str) -> Non
         return
     console.print(
         f"[yellow]WARNING ({agent_type}): {skill_md} does not start with a '---' YAML "
-        "frontmatter line. Codex/Gemini may refuse to register the skill "
+        "frontmatter line. Codex/Gemini/Cursor may refuse to register the skill "
         "('missing YAML frontmatter delimited by ---'). Move any leading comment "
         "below the closing '---'.[/yellow]"
     )
 
 
-_VALID_AGENT_TYPES = {"claude", "codex", "gemini"}
+_VALID_AGENT_TYPES = {"claude", "codex", "gemini", "cursor"}
 
 
 def load_variant_config(variant_dir: Path) -> dict:
     """Read variant.toml and return its contents as a dict.
 
     Every variant directory must contain a ``variant.toml`` with at least
-    an ``agent`` field set to ``"claude"`` or ``"codex"``.
+    an ``agent`` field set to ``"claude"``, ``"codex"``, ``"gemini"`` or ``"cursor"``.
     """
     variant_toml = variant_dir / "variant.toml"
     if not variant_toml.exists():
@@ -526,6 +543,8 @@ def _agent_import_path(agent_type: str) -> str:
         return "nasde_toolkit.agents.configurable_codex:ConfigurableCodex"
     if agent_type == "gemini":
         return "nasde_toolkit.agents.configurable_gemini:ConfigurableGemini"
+    if agent_type == "cursor":
+        return "nasde_toolkit.agents.configurable_cursor:ConfigurableCursor"
     return "nasde_toolkit.agents.configurable_claude:ConfigurableClaude"
 
 
@@ -535,6 +554,10 @@ def _is_codex_agent(agent_import_path: str | None) -> bool:
 
 def _is_gemini_agent(agent_import_path: str | None) -> bool:
     return bool(agent_import_path and "gemini" in agent_import_path.lower())
+
+
+def _is_cursor_agent(agent_import_path: str | None) -> bool:
+    return bool(agent_import_path and "cursor" in agent_import_path.lower())
 
 
 def _read_agent_import_path(harbor_config_path: Path) -> str | None:
@@ -567,7 +590,7 @@ def _ensure_harbor_config(
     pointing at now-deleted worktree paths.
 
     ``extra_skill_dirs`` carries the same plugin / ``[[skill]]`` directories as
-    a host-path list for the Codex/Gemini native channel (``config.agent.skills``);
+    a host-path list for the Codex/Gemini/Cursor native channel (``config.agent.skills``);
     Claude ignores it (its copies ride ``extra_sandbox_files``). See ADR-012.
     """
     harbor_config_path = variant_dir / "harbor_config.json"
@@ -674,7 +697,7 @@ def _refresh_agent_skills(
     """Rebuild the agent's ``skills`` list, preserving hand-authored entries.
 
     nasde owns the entries derived from **two** sources, both routed through
-    Harbor's native ``config.agent.skills`` for Codex/Gemini:
+    Harbor's native ``config.agent.skills`` for Codex/Gemini/Cursor:
 
     1. the variant's ``agents_skills/`` / ``gemini_skills/`` snapshot subdirs
        (``_collect_native_skill_dirs``), and
@@ -714,7 +737,7 @@ def _referenced_skill_dirs_for_agent(effective_type: str, extra_skill_dirs: list
 
     Claude's referenced/plugin skills already ride ``sandbox_files`` to its
     cwd ``/app/.claude/skills`` discovery root, so feeding them here too would
-    double-inject. Codex/Gemini get the dir list and warn on bad frontmatter.
+    double-inject. Codex/Gemini/Cursor get the dir list and warn on bad frontmatter.
     """
     if effective_type == "claude":
         return []
@@ -752,6 +775,8 @@ def _agent_type_from_import_path(import_path: str | None) -> str | None:
         return "codex"
     if _is_gemini_agent(import_path):
         return "gemini"
+    if _is_cursor_agent(import_path):
+        return "cursor"
     if import_path and "claude" in import_path.lower():
         return "claude"
     return None
@@ -1157,6 +1182,7 @@ def _print_job_summary(result: JobResult, job_dir: Path | None = None, project_d
         rows = _collect_economics_rows(job_dir)
         if rows:
             _print_economics_table(rows)
+            _print_harbor_estimate_note(rows)
             _print_label_legend(rows)
             _print_pricing_used(rows, project_dir)
             _print_location_hints(job_dir)
@@ -1207,9 +1233,18 @@ def _print_economics_table(rows: list[dict]) -> None:
             str(row["trials"]),
             _fmt_score(row["score"], row["score_std"], row["trials"]),
             _fmt_tokens(row["tokens"], row["tokens_std"]),
-            _fmt_cost(row["cost"], row["cost_std"]),
+            _fmt_cost(row["cost"], row["cost_std"]) + ("*" if row["harbor_estimated"] else ""),
         )
     console.print(table)
+
+
+def _print_harbor_estimate_note(rows: list[dict]) -> None:
+    if not any(row["harbor_estimated"] for row in rows):
+        return
+    console.print(
+        "[dim]* includes Harbor-estimated cost for models missing from pricing.toml — "
+        "add them there for catalog-priced cost[/dim]"
+    )
 
 
 def _print_label_legend(rows: list[dict]) -> None:
@@ -1253,7 +1288,7 @@ def _collect_economics_rows(job_dir: Path) -> list[dict]:
 
 def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dict) -> None:
     key = (summary.get("agent_name", ""), summary.get("model_name", ""), summary.get("reasoning_effort", ""))
-    agg = groups.setdefault(key, {"trials": 0, "scores": [], "tokens": [], "costs": []})
+    agg = groups.setdefault(key, {"trials": 0, "scores": [], "tokens": [], "costs": [], "harbor_estimated": False})
     agg["trials"] += 1
     score = dominant_normalized_score(summary.get("groups", []))
     if score is not None:
@@ -1263,6 +1298,8 @@ def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dic
         agg["tokens"].append(usage.get("total_tokens", 0))
     if summary.get("cost_usd") is not None:
         agg["costs"].append(summary["cost_usd"])
+    if str(summary.get("cost_source") or "").startswith("harbor:"):
+        agg["harbor_estimated"] = True
 
 
 def _finalize_economics_row(label: tuple[str, str, str], agg: dict) -> dict:
@@ -1279,13 +1316,14 @@ def _finalize_economics_row(label: tuple[str, str, str], agg: dict) -> dict:
         "tokens_std": _sample_std(agg["tokens"]),
         "cost": _mean(agg["costs"]),
         "cost_std": _sample_std(agg["costs"]),
+        "harbor_estimated": agg.get("harbor_estimated", False),
     }
 
 
 def _short_label(agent: str, model: str) -> str:
-    short_agent = agent.removeprefix("claude-").removeprefix("codex-").removeprefix("gemini-")
+    short_agent = agent.removeprefix("claude-").removeprefix("codex-").removeprefix("gemini-").removeprefix("cursor-")
     short_agent = short_agent.replace("ntcoding-tactical-ddd-", "").replace("ntcoding-tactical-ddd", "tactical-ddd")
-    short_model = model.removeprefix("claude-").removeprefix("google/")
+    short_model = model.removeprefix("claude-").removeprefix("google/").removeprefix("cursor/")
     return f"{short_agent} / {short_model}" if short_model else short_agent
 
 
