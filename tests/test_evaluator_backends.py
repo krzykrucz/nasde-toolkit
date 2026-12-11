@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -8,6 +10,7 @@ from nasde_toolkit.config import EvaluationConfig
 from nasde_toolkit.evaluator_backends import EvaluatorBackend, create_backend
 from nasde_toolkit.evaluator_backends.claude_subprocess import ClaudeSubprocessBackend
 from nasde_toolkit.evaluator_backends.codex_subprocess import CodexSubprocessBackend
+from nasde_toolkit.evaluator_backends.cursor_subprocess import CursorSubprocessBackend, uses_context_dir
 
 
 def test_create_backend_returns_claude_by_default() -> None:
@@ -335,3 +338,164 @@ def test_codex_backend_env_preserves_openai_key_priority(
 
     assert env["OPENAI_API_KEY"] == "sk-explicit-openai-key"
     assert env.get("CODEX_API_KEY") == "sk-stale-codex-key"
+
+
+def test_create_backend_returns_cursor_when_configured() -> None:
+    backend = create_backend(EvaluationConfig(backend="cursor"))
+    assert isinstance(backend, CursorSubprocessBackend)
+    assert isinstance(backend, EvaluatorBackend)
+
+
+def test_cursor_backend_validate_cli_installed_fails_with_install_hint(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr("nasde_toolkit.evaluator_backends.cursor_subprocess.shutil.which", lambda _: None)
+    with pytest.raises(SystemExit):
+        CursorSubprocessBackend().validate_cli_installed()
+    out = capsys.readouterr().out
+    assert "cursor-agent" in out
+    assert "--without-eval" in out
+
+
+def test_cursor_backend_validate_auth_tolerates_missing_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CURSOR_API_KEY", raising=False)
+    monkeypatch.delenv("GROK_BUILD_API_KEY", raising=False)
+    CursorSubprocessBackend().validate_auth()
+
+
+def test_cursor_backend_validate_auth_accepts_grok_build_key(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("CURSOR_API_KEY", raising=False)
+    monkeypatch.setenv("GROK_BUILD_API_KEY", "key_grok")
+    CursorSubprocessBackend().validate_auth()
+    assert capsys.readouterr().out == ""
+
+
+def test_cursor_backend_builds_read_only_command(tmp_path: Path) -> None:
+    cmd = CursorSubprocessBackend()._build_command(
+        eval_config=EvaluationConfig(backend="cursor", model="cursor/claude-opus-5-5"),
+        trial_dir=None,
+    )
+    assert cmd[:2] == ["cursor-agent", "-p"]
+    assert cmd[cmd.index("--output-format") + 1] == "json"
+    assert cmd[cmd.index("--mode") + 1] == "ask"
+    assert "--trust" in cmd
+    assert cmd[cmd.index("--model") + 1] == "claude-opus-5-5"
+    assert "--max-turns" not in cmd
+    assert "--add-dir" not in cmd
+
+
+def test_cursor_backend_command_includes_add_dir_for_agent_diff(tmp_path: Path) -> None:
+    trial_dir = tmp_path / "trial"
+    trial_dir.mkdir()
+    (trial_dir / "agent_changes.diff").write_text("diff --git a/x b/x\n", encoding="utf-8")
+    cmd = CursorSubprocessBackend()._build_command(eval_config=EvaluationConfig(), trial_dir=trial_dir)
+    assert cmd[cmd.index("--add-dir") + 1] == str(trial_dir)
+
+
+def _run_cursor_judge(
+    backend: CursorSubprocessBackend, workspace: Path, eval_config: EvaluationConfig, project_root: Path
+) -> AsyncMock:
+    with (
+        patch.object(backend, "validate_cli_installed"),
+        patch.object(backend, "_run_subprocess", new_callable=AsyncMock, return_value="{}") as run,
+    ):
+        asyncio.run(backend.run_evaluation("judge this", workspace, eval_config, project_root))
+    return run
+
+
+def test_cursor_backend_no_context_options_runs_in_workspace(tmp_path: Path) -> None:
+    run = _run_cursor_judge(CursorSubprocessBackend(), tmp_path, EvaluationConfig(backend="cursor"), tmp_path)
+    cmd, cwd, _env = run.await_args.args
+    assert cwd == tmp_path
+    assert "--add-dir" not in cmd
+
+
+def test_cursor_backend_context_option_runs_in_temp_cwd_and_removes_it(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    eval_config = EvaluationConfig(backend="cursor", append_system_prompt="Be strict.")
+
+    run = _run_cursor_judge(CursorSubprocessBackend(), workspace, eval_config, tmp_path)
+
+    cmd, cwd, _env = run.await_args.args
+    assert cwd != workspace
+    assert cwd.name.startswith("nasde_eval_")
+    assert cmd[cmd.index("--add-dir") + 1] == str(workspace)
+    assert not cwd.exists()
+
+
+def test_cursor_backend_removes_context_dir_when_staging_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    context_dir = tmp_path / "nasde_eval_ctx"
+    context_dir.mkdir()
+    monkeypatch.setattr(
+        "nasde_toolkit.evaluator_backends.cursor_subprocess.tempfile.mkdtemp", lambda **_: str(context_dir)
+    )
+    backend = CursorSubprocessBackend()
+    eval_config = EvaluationConfig(backend="cursor", mcp_config="missing_mcp.json")
+
+    with (
+        patch.object(backend, "validate_cli_installed"),
+        patch.object(backend, "_run_subprocess", new_callable=AsyncMock) as run,
+        pytest.raises(FileNotFoundError),
+    ):
+        asyncio.run(backend.run_evaluation("judge this", tmp_path, eval_config, tmp_path))
+
+    run.assert_not_awaited()
+    assert not context_dir.exists()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{"skills_dir": "s"}, {"mcp_config": "m.json"}, {"append_system_prompt": "Be strict."}],
+)
+def test_uses_context_dir_for_each_context_option(options: dict[str, str]) -> None:
+    assert uses_context_dir(EvaluationConfig(backend="cursor", **options))
+    assert not uses_context_dir(EvaluationConfig(backend="claude", **options))
+    assert not uses_context_dir(EvaluationConfig(backend="codex", **options))
+
+
+def test_uses_context_dir_false_without_context_options() -> None:
+    assert not uses_context_dir(EvaluationConfig(backend="cursor"))
+
+
+def test_cursor_backend_context_dir_carries_skills_mcp_and_rule(tmp_path: Path) -> None:
+    skill = tmp_path / "evaluator_skills" / "my-skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("# Skill")
+    mcp = tmp_path / "evaluator_mcp.json"
+    mcp.write_text('{"mcpServers": {}}')
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    eval_config = EvaluationConfig(
+        skills_dir="evaluator_skills", mcp_config="evaluator_mcp.json", append_system_prompt="Be strict."
+    )
+    temp_dir = tmp_path / "nasde_eval_ctx"
+    temp_dir.mkdir()
+
+    cmd = CursorSubprocessBackend()._build_command_with_context(
+        workspace_path=workspace, eval_config=eval_config, project_root=tmp_path, trial_dir=None, context_dir=temp_dir
+    )
+
+    assert (temp_dir / ".cursor" / "skills" / "my-skill" / "SKILL.md").exists()
+    assert (temp_dir / ".cursor" / "mcp.json").read_text() == '{"mcpServers": {}}'
+    rule = (temp_dir / ".cursor" / "rules" / "nasde-judge.mdc").read_text()
+    assert "alwaysApply: true" in rule
+    assert "Be strict." in rule
+    assert "--approve-mcps" in cmd
+    assert cmd[cmd.index("--add-dir") + 1] == str(workspace)
+    assert not (workspace / ".cursor").exists()
+
+
+def test_cursor_backend_warns_on_allowed_tools(capsys: pytest.CaptureFixture[str]) -> None:
+    CursorSubprocessBackend()._warn_unsupported_options(EvaluationConfig(allowed_tools=["Read", "Bash"]))
+    out = capsys.readouterr().out
+    assert "allowed_tools" in out
+    assert "--mode ask" in out
+
+
+def test_cursor_backend_silent_without_allowed_tools(capsys: pytest.CaptureFixture[str]) -> None:
+    CursorSubprocessBackend()._warn_unsupported_options(EvaluationConfig(max_turns=5))
+    assert capsys.readouterr().out == ""
