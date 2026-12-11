@@ -60,7 +60,7 @@ This is the standard verifier pattern used by [Harbor](https://www.harborframewo
 
 ## 4. The reviewer agent — reading the actual work
 
-This is the stage Nasde adds, and it's why the pipeline exists. A **second coding agent** (`claude` or `codex`) is pointed at the produced workspace and navigates it with real tools — `Read`, `Glob`, `Grep`, optionally MCP analysis servers — reading only what each dimension needs rather than stuffing the whole repo into a prompt. That's what keeps the review tractable on large codebases. It can also read the agent's full **trajectory** (tool calls, tokens, timing), so your criteria can judge the *process*, not just the final files.
+This is the stage Nasde adds, and it's why the pipeline exists. A **second coding agent** (`claude`, `codex` or `cursor-agent`) is pointed at the produced workspace and navigates it with real tools — `Read`, `Glob`, `Grep`, optionally MCP analysis servers — reading only what each dimension needs rather than stuffing the whole repo into a prompt. That's what keeps the review tractable on large codebases. It can also read the agent's full **trajectory** (tool calls, tokens, timing), so your criteria can judge the *process*, not just the final files.
 
 The reviewer's reference point is **two files you write** when creating the benchmark:
 
