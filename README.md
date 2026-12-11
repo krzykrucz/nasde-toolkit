@@ -20,7 +20,7 @@ Your team uses AI coding agents. Which setup works best on your codebase, and ho
 
 These choices (provider, model, configuration) each come with a different trade-off between quality and price. NASDE measures the whole harness: the agent together with its skills and MCP servers, run against your own tasks. For every run it reports a quality score along with the tokens and dollars spent, broken down by model and provider. That gives you something concrete to base decisions on: which model to standardize on, where to invest, and whether a migration is worth it.
 
-It runs on your own machine with the subscription you already have. Supported today: Claude Code, Codex CLI and Gemini CLI. Planned: Pi, Cursor and router-based setups.
+It runs on your own machine with the subscription you already have. Supported today: Claude Code, Codex CLI, Gemini CLI and the Cursor Agent CLI. Planned: Pi and router-based setups.
 
 ## How it works
 
@@ -57,7 +57,7 @@ The full documentation is at [noesisvision.github.io/nasde-toolkit](https://noes
 
 Mostly for deciding on cost and quality in your AI coding stack: which agent, model, provider and configuration fit your codebase and your budget. Some typical uses:
 
-- **Compare providers and models.** Claude Code vs. Codex vs. Gemini, Sonnet vs. Opus, on your tasks. You see the score next to the tokens and dollars spent, and can pick the best quality for the money.
+- **Compare providers and models.** Claude Code vs. Codex vs. Gemini vs. Cursor, Sonnet vs. Opus, on your tasks. You see the score next to the tokens and dollars spent, and can pick the best quality for the money.
 - **Check whether a migration is worth it.** Before you standardize on a new agent or model, measure how output quality and spend actually change.
 - **Measure the whole harness.** Run your real `CLAUDE.md`, skills and MCP servers together and see how the complete configuration does.
 - **Tune a single skill or config.** Compare a baseline with "with my new skill" and see which dimensions move.

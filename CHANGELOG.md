@@ -10,6 +10,20 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
 ## [Unreleased]
 
 ### Added
+- **Cursor support (agent + judge).** Variants can run the Cursor Agent CLI
+  (`cursor-agent`, now part of Grok Build; the `grok` CLI is not used) with
+  `agent = "cursor"` and a prefixed model
+  (`model = "cursor/composer-2.5"`); instructions come from `AGENTS.md`,
+  skills from `cursor_skills/` (native `~/.cursor/skills`), effort from
+  `reasoning_effort`. Auth is `CURSOR_API_KEY` or `GROK_BUILD_API_KEY`
+  (`source scripts/export_cursor_api_key.sh`). `[evaluation] backend =
+  "cursor"` (or `--eval-backend cursor`) runs the judge read-only via
+  `cursor-agent -p --mode ask`. Cursor agent steps now reach Opik with
+  per-step tokens and cost. Bundled prices for `cursor/composer-2.5`,
+  `cursor/claude-opus-5-5` and `cursor/claude-sonnet-5-5` (list rates, no
+  Teams/Enterprise Grok Build Token Rate); other `cursor/*` models fall back
+  to Harbor's estimate.
+  Every trial's economics gain `cost_source`. See ADR-015. ([#18-krz])
 - Bundled prices for `claude-fable-5-2` ($8/$40 per 1M tokens; cache read
   $0.20 = 0.025x input), `gpt-6.2-astra` ($8/$40), `gpt-6.2-sol` ($2/$10),
   `gpt-6.1-terra` ($1/$5) and `gpt-5.4-nano` ($0.20/$1.25). Every existing
@@ -767,3 +781,4 @@ Initial release under the **nasde-toolkit** name (rebrand from
 [#101]: https://github.com/NoesisVision/nasde-toolkit/pull/101
 [gh-litellm-2026-04]: https://github.com/BerriAI/litellm/security/advisories/GHSA-xqmj-j6mv-4862
 [#102]: https://github.com/NoesisVision/nasde-toolkit/pull/102
+[#18-krz]: https://github.com/krzykrucz/nasde-toolkit/pull/18
