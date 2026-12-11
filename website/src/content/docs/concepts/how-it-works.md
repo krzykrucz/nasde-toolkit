@@ -41,7 +41,7 @@ You don't have to write all of these by hand — the [authoring skills](/nasde-t
 
 ## 2. The agent solves it — in an isolated sandbox
 
-Nasde hands the task to the coding agent under test (Claude Code, Codex, or Gemini CLI) running inside a fresh, isolated container — locally on Docker by default, or on a [cloud sandbox provider](/nasde-toolkit/guides/running-benchmarks/) for horizontal scale. Isolation matters for two reasons:
+Nasde hands the task to the coding agent under test (Claude Code, Codex, Gemini CLI, or the Cursor Agent CLI) running inside a fresh, isolated container — locally on Docker by default, or on a [cloud sandbox provider](/nasde-toolkit/guides/running-benchmarks/) for horizontal scale. Isolation matters for two reasons:
 
 - **Safety** — the agent can `rm -rf`, install arbitrary packages, or loop your test suite without touching your machine.
 - **Fairness** — every trial starts from the same clean state, so a score difference reflects the *configuration* (the `CLAUDE.md`, the skill, the MCP server, the model, the reasoning effort), not leftover state from a previous run.
