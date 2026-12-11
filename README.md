@@ -28,7 +28,7 @@ A single `nasde run` command goes through four steps.
 
 1. **You describe a task you already understand.** You provide an instruction, a snapshot of the repo, and assessment criteria that say what a good solution looks like. The output can be anything the agent writes to its workspace: code, a migration plan, an ADR, a SQL script, updated docs.
 2. **The agent solves it in a sandbox.** It works in an isolated environment with no access to your machine or your real code. Every run starts from the same clean state, so configurations are compared fairly. Afterwards a simple `test.sh` gives a rough pass/fail signal. The sandbox is powered by [Harbor](https://www.harborframework.com/) and runs locally on Docker or in the cloud.
-3. **A reviewer agent scores the result against your criteria.** A second coding agent (`claude` or `codex`) reads through the workspace and scores the dimensions you defined (for example *domain modeling* or *test quality*) on the scale you chose. It stays cheap in tokens even on large codebases.
+3. **A reviewer agent scores the result against your criteria.** A second coding agent (`claude`, `codex` or `cursor-agent`) reads through the workspace and scores the dimensions you defined (for example *domain modeling* or *test quality*) on the scale you chose. It stays cheap in tokens even on large codebases.
 4. **Results go to a dashboard (optional).** You can browse scores, compare variants and follow how your setup changes over time in [Opik](https://www.comet.com/site/products/opik/).
 
 You decide what "good" means. NASDE runs the experiment and applies the same assessment every time.
