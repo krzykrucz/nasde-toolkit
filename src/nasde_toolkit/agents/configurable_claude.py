@@ -27,7 +27,8 @@ Usage in harbor_config.json::
 from __future__ import annotations
 
 import logging
-from pathlib import Path
+import shlex
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from harbor.agents.installed.claude_code import ClaudeCode, ClaudeCodeOptions
@@ -116,8 +117,8 @@ class ConfigurableClaude(ClaudeCode):
                 )
             upload_targets = _expand_skill_targets(target_path)
             for upload_path in upload_targets:
-                parent_dir = str(Path(upload_path).parent)
-                await environment.exec(command=f"mkdir -p {parent_dir}")
+                parent_dir = str(PurePosixPath(upload_path).parent)
+                await environment.exec(command=f"mkdir -p {shlex.quote(parent_dir)}")
                 await environment.upload_file(
                     source_path=resolved,
                     target_path=upload_path,

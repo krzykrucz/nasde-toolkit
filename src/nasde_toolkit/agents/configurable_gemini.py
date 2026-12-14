@@ -39,7 +39,8 @@ from __future__ import annotations
 import json
 import logging
 import os
-from pathlib import Path
+import shlex
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from harbor.agents.installed.gemini_cli import GeminiCli, GeminiCliOptions
@@ -192,8 +193,8 @@ class ConfigurableGemini(GeminiCli):
                 raise FileNotFoundError(
                     f"sandbox_files: source '{source_path}' (resolved to '{resolved}') does not exist"
                 )
-            parent_dir = str(Path(target_path).parent)
-            await environment.exec(command=f"mkdir -p {parent_dir}")
+            parent_dir = str(PurePosixPath(target_path).parent)
+            await environment.exec(command=f"mkdir -p {shlex.quote(parent_dir)}")
             await environment.upload_file(
                 source_path=resolved,
                 target_path=target_path,
