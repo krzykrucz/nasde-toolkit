@@ -1282,13 +1282,24 @@ def _collect_economics_rows(job_dir: Path) -> list[dict]:
         if not summary_path.exists():
             continue
         summary = json.loads(summary_path.read_text())
-        _accumulate_economics(groups, summary)
+        _accumulate_economics(groups, summary, _trial_agent_family(trial_dir))
     return [_finalize_economics_row(label, agg) for label, agg in sorted(groups.items())]
 
 
-def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dict) -> None:
+def _trial_agent_family(trial_dir: Path) -> str:
+    config_path = trial_dir / "config.json"
+    if not config_path.exists():
+        return ""
+    import_path = json.loads(config_path.read_text()).get("agent", {}).get("import_path")
+    return _agent_type_from_import_path(import_path) or ""
+
+
+def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dict, agent_family: str) -> None:
     key = (summary.get("agent_name", ""), summary.get("model_name", ""), summary.get("reasoning_effort", ""))
-    agg = groups.setdefault(key, {"trials": 0, "scores": [], "tokens": [], "costs": [], "harbor_estimated": False})
+    agg = groups.setdefault(
+        key,
+        {"trials": 0, "scores": [], "tokens": [], "costs": [], "harbor_estimated": False, "agent_family": agent_family},
+    )
     agg["trials"] += 1
     score = dominant_normalized_score(summary.get("groups", []))
     if score is not None:
@@ -1304,9 +1315,10 @@ def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dic
 
 def _finalize_economics_row(label: tuple[str, str, str], agg: dict) -> dict:
     agent, model, effort = label
+    family_prefix = f"{agg['agent_family']}: " if agg.get("agent_family") else ""
     return {
-        "full_label": f"{agent} / {model}" if model else agent,
-        "short_label": _short_label(agent, model),
+        "full_label": family_prefix + (f"{agent} / {model}" if model else agent),
+        "short_label": family_prefix + _short_label(agent, model),
         "model": model,
         "reasoning_effort": effort,
         "trials": agg["trials"],
