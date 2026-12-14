@@ -67,3 +67,16 @@ def test_upload_raises_on_missing_source() -> None:
         pytest.raises(FileNotFoundError, match="does not exist"),
     ):
         asyncio.run(agent.setup(env))
+
+
+def test_upload_quotes_posix_parent_dir_in_mkdir() -> None:
+    agent = ConfigurableCodex(
+        sandbox_files={"/app/my dir; touch pwned/AGENTS.md": __file__},
+        logs_dir=Path("/tmp/logs"),
+        model_name="gpt-6.1-sol",
+    )
+    env = AsyncMock()
+
+    asyncio.run(agent._upload_sandbox_files(env))
+
+    env.exec.assert_awaited_once_with(command="mkdir -p '/app/my dir; touch pwned'")
