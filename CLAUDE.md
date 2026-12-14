@@ -42,6 +42,7 @@ src/nasde_toolkit/
     configurable_codex.py  # Harbor-compatible Codex agent with sandbox file injection
     configurable_gemini.py # Harbor-compatible Gemini CLI agent with sandbox file injection
     configurable_cursor.py # Harbor-compatible Cursor CLI agent with sandbox file injection + per-step metrics
+    sandbox_setup.py       # DNS fix + sandbox_files upload shared by the four configurable agents
 tests/
 pyproject.toml
 ```
