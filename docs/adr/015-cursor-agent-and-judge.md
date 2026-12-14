@@ -258,8 +258,9 @@ flags.
      agent has the same `provider/model` rule and no nasde check, and keeps one
      rule per family instead of a Cursor-only exception. Considered: reject
      unless `cursor/`, prepend `cursor/` to bare slugs, always normalize to
-     `cursor/<slug>`, an override of Harbor's `_model_arg`, and a per-family
-     normalizer (which would also change Codex and Gemini). The cost of
+     `cursor/<slug>`, normalizing the slug inside the `_model_arg` override
+     (which renders only effort, Decision 4), and a per-family normalizer
+     (which would also change Codex and Gemini). The cost of
      leaving it: a late failure for a bare slug, and a null `cost_usd` (not an
      error) for a wrong provider such as `anthropic/claude-opus-5-5`, because
      pricing and the Harbor fallback key on `cursor/`. Revisit with the
