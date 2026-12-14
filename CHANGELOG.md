@@ -28,7 +28,7 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
   `cursor/claude-sonnet-5-5` (list rates, no Teams/Enterprise Grok Build
   Token Rate); other `cursor/*` models fall back to Harbor's estimate. Every
   trial's economics gain `cost_source`. The run summary marks
-  Harbor-estimated costs with `*`. See ADR-015. ([#104])
+  Harbor-estimated costs with `*`. See ADR-015. ([#18-krz])
 - Bundled prices for `claude-fable-5-2` ($8/$40 per 1M tokens; cache read
   $0.20 = 0.025x input), `gpt-6.2-astra` ($8/$40), `gpt-6.2-sol` ($2/$10),
   `gpt-6.1-terra` ($1/$5) and `gpt-5.4-nano` ($0.20/$1.25). Every existing
@@ -88,7 +88,7 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
   real, but orjson 3.13.0 is the latest release and no fix exists yet; orjson
   enters only transitively via `opik`, which serializes trace data nasde builds
   itself. Remove the ignores and raise the floor once orjson ships a fix.
-  ([#104])
+  ([#18-krz])
 
 ## [0.7.0] — 2026-10-15
 
@@ -792,4 +792,4 @@ Initial release under the **nasde-toolkit** name (rebrand from
 [#101]: https://github.com/NoesisVision/nasde-toolkit/pull/101
 [gh-litellm-2026-04]: https://github.com/BerriAI/litellm/security/advisories/GHSA-xqmj-j6mv-4862
 [#102]: https://github.com/NoesisVision/nasde-toolkit/pull/102
-[#104]: https://github.com/NoesisVision/nasde-toolkit/pull/104
+[#18-krz]: https://github.com/krzykrucz/nasde-toolkit/pull/18
