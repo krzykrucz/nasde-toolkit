@@ -13,10 +13,9 @@ from rich.console import Console
 from nasde_toolkit.config import EvaluationConfig
 from nasde_toolkit.evaluator_backends.claude_subprocess import _extract_result_text, _resolve_path
 from nasde_toolkit.evaluator_backends.protocol import AGENT_DIFF_FILENAME
+from nasde_toolkit.token_metrics import CURSOR_MODEL_PREFIX
 
 console = Console()
-
-_CURSOR_MODEL_PREFIX = "cursor/"
 
 _JUDGE_RULE_TEMPLATE = """---
 description: nasde judge instructions
@@ -121,7 +120,7 @@ class CursorSubprocessBackend:
             "--mode",
             "ask",
             "--model",
-            eval_config.model.removeprefix(_CURSOR_MODEL_PREFIX),
+            eval_config.model.removeprefix(CURSOR_MODEL_PREFIX),
         ]
         needs_trial_dir = trial_dir is not None and (
             eval_config.include_trajectory or (trial_dir / AGENT_DIFF_FILENAME).exists()
