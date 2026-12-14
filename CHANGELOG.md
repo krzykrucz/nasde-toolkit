@@ -66,6 +66,10 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
   is still required. The Claude/Codex/Gemini agents declare their
   `sandbox_files` kwarg on Harbor's `options_model`, which the 0.20+ job
   preflight validates with unknown kwargs forbidden. ([#88])
+- The `nasde run` cost table labels each row with the agent family
+  (`claude: vanilla / opus-5-5`, `cursor: vanilla / claude-opus-5-5`), read
+  from the trial's agent import path, so the same model run through two
+  agent CLIs is easy to tell apart. Grouping is unchanged. ([#18-krz])
 
 ### Fixed
 - `--with-opik` records one span per agent step. Each step was emitted twice,

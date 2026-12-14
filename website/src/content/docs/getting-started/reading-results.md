@@ -11,7 +11,7 @@ When you start a run, Nasde echoes the configuration so you know exactly what's 
 
 ![The nasde run startup banner showing agent, variant, model, attempts, and tracking configuration](../../../assets/benchmark/nasde-run-summary.png)
 
-As trials complete, progress streams in; at the end Nasde prints a **per-configuration summary table** — one row per `(agent, model, reasoning effort)` group. Read it like this:
+As trials complete, progress streams in; at the end Nasde prints a **per-configuration summary table** — one row per `(agent, model, reasoning effort)` group. Each row is labelled `<agent family>: <variant> / <model>` (for example `cursor: vanilla / claude-opus-5-5`), so the same model run through Claude Code and through Cursor shows up as two clearly different rows. Read it like this:
 
 - **Trials** — how many times that configuration ran (set by `--attempts` / `-n`). The sample size behind the mean.
 - **Score** — the normalized quality (0–1) as `mean ±std`. The `±std` is the spread *between attempts* (the agent writes different code each run). A single attempt shows `mean (n=1)` rather than a fake `±0.00`.

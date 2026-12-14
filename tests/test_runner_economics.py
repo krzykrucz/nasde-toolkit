@@ -32,10 +32,12 @@ def _write_trial(
     tokens: int,
     cost: float,
     effort: str = "",
+    import_path: str = "nasde_toolkit.agents.configurable_claude:ConfigurableClaude",
 ) -> None:
     trial = job / name
     trial.mkdir(parents=True)
     trial.joinpath("result.json").write_text(json.dumps({"trial_name": name}))
+    trial.joinpath("config.json").write_text(json.dumps({"agent": {"name": agent, "import_path": import_path}}))
     trial.joinpath("assessment_summary.json").write_text(
         json.dumps(
             {
@@ -113,8 +115,8 @@ def test_economics_row_averages_per_trial(tmp_path: Path) -> None:
     assert row["score"] == pytest.approx(0.7)  # mean of 0.6, 0.8
     assert row["tokens"] == pytest.approx(2_000_000)  # mean tokens, NOT sum
     assert row["cost"] == pytest.approx(4.0)  # mean cost, NOT sum
-    assert row["short_label"] == "vanilla / sonnet-5-5"
-    assert row["full_label"] == "claude-vanilla / claude-sonnet-5-5"
+    assert row["short_label"] == "claude: vanilla / sonnet-5-5"
+    assert row["full_label"] == "claude: claude-vanilla / claude-sonnet-5-5"
     assert "cost_efficiency" not in row  # removed: arbitrary zero → use Pareto front
     assert "token_efficiency" not in row
 
@@ -138,12 +140,34 @@ def test_economics_row_single_trial_has_no_raw_metric_std(tmp_path: Path) -> Non
 
 def test_economics_groups_split_by_model(tmp_path: Path) -> None:
     job = tmp_path / "job"
-    _write_trial(job, "t__a", "codex-vanilla", "gpt-6.1-sol", 0.7, 1_000_000, 2.0)
-    _write_trial(job, "t__b", "codex-vanilla", "gpt-6-astra", 0.7, 1_000_000, 5.0)
+    codex = "nasde_toolkit.agents.configurable_codex:ConfigurableCodex"
+    _write_trial(job, "t__a", "codex-vanilla", "gpt-6.1-sol", 0.7, 1_000_000, 2.0, import_path=codex)
+    _write_trial(job, "t__b", "codex-vanilla", "gpt-6-astra", 0.7, 1_000_000, 5.0, import_path=codex)
 
     rows = _collect_economics_rows(job)
     assert len(rows) == 2  # same agent_name, different model_name → two rows
-    assert {r["full_label"] for r in rows} == {"codex-vanilla / gpt-6.1-sol", "codex-vanilla / gpt-6-astra"}
+    assert {r["full_label"] for r in rows} == {
+        "codex: codex-vanilla / gpt-6.1-sol",
+        "codex: codex-vanilla / gpt-6-astra",
+    }
+
+
+def test_economics_label_shows_agent_family(tmp_path: Path) -> None:
+    job = tmp_path / "job"
+    cursor = "nasde_toolkit.agents.configurable_cursor:ConfigurableCursor"
+    _write_trial(job, "t__a", "vanilla", "claude-opus-5-5", 0.7, 1_000_000, 2.0)
+    _write_trial(job, "t__b", "vanilla", "cursor/claude-opus-5-5", 0.7, 1_000_000, 2.0, import_path=cursor)
+
+    rows = _collect_economics_rows(job)
+    assert {r["short_label"] for r in rows} == {"claude: vanilla / opus-5-5", "cursor: vanilla / claude-opus-5-5"}
+
+
+def test_economics_label_without_trial_config_has_no_family(tmp_path: Path) -> None:
+    job = tmp_path / "job"
+    _write_trial(job, "t__a", "claude-vanilla", "claude-sonnet-5-5", 0.6, 1_000_000, 2.0)
+    (job / "t__a" / "config.json").unlink()
+
+    assert _collect_economics_rows(job)[0]["short_label"] == "vanilla / sonnet-5-5"
 
 
 def test_economics_groups_split_by_effort(tmp_path: Path) -> None:
@@ -265,6 +289,7 @@ def _row_from_trial_sources(sources: list[str | None]) -> dict:
                 "cost_usd": None if source is None else 0.25,
                 "cost_source": source,
             },
+            "cursor",
         )
     ((label, agg),) = groups.items()
     return _finalize_economics_row(label, agg)
