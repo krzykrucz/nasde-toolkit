@@ -395,6 +395,37 @@ def test_cursor_backend_command_includes_add_dir_for_agent_diff(tmp_path: Path) 
     assert cmd[cmd.index("--add-dir") + 1] == str(trial_dir)
 
 
+def test_cursor_backend_command_includes_add_dir_for_trajectory(tmp_path: Path) -> None:
+    cmd = CursorSubprocessBackend()._build_command(
+        eval_config=EvaluationConfig(include_trajectory=True), trial_dir=tmp_path
+    )
+    assert cmd[cmd.index("--add-dir") + 1] == str(tmp_path)
+
+
+def test_cursor_backend_passes_prompt_after_double_dash(tmp_path: Path) -> None:
+    run = _run_cursor_judge(CursorSubprocessBackend(), tmp_path, EvaluationConfig(backend="cursor"), tmp_path)
+    cmd, _cwd, _env = run.await_args.args
+    assert cmd[-2:] == ["--", "judge this"]
+
+
+def test_cursor_backend_parses_result_from_cli_json(tmp_path: Path) -> None:
+    process = AsyncMock(returncode=0)
+    process.communicate.return_value = (b'{"type": "result", "result": "{\\"scores\\": []}"}', b"")
+    backend = CursorSubprocessBackend()
+    with (
+        patch.object(backend, "validate_cli_installed"),
+        patch(
+            "nasde_toolkit.evaluator_backends.cursor_subprocess.asyncio.create_subprocess_exec",
+            new_callable=AsyncMock,
+            return_value=process,
+        ),
+    ):
+        result = asyncio.run(
+            backend.run_evaluation("judge this", tmp_path, EvaluationConfig(backend="cursor"), tmp_path)
+        )
+    assert result == '{"scores": []}'
+
+
 def _run_cursor_judge(
     backend: CursorSubprocessBackend, workspace: Path, eval_config: EvaluationConfig, project_root: Path
 ) -> AsyncMock:

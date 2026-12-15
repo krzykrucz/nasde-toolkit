@@ -40,9 +40,6 @@ Usage in harbor_config.json::
 
 from __future__ import annotations
 
-import logging
-import shlex
-from pathlib import Path, PurePosixPath
 from typing import Any
 
 from harbor.agents.installed.cursor_cli import (
@@ -57,7 +54,7 @@ from harbor.environments.base import BaseEnvironment
 from harbor.models.trajectories import Metrics, Step, Trajectory
 from pydantic import Field
 
-logger = logging.getLogger(__name__)
+from nasde_toolkit.agents.sandbox_setup import ensure_dns_resolution, upload_sandbox_files
 
 _DNS_FIX_COMMAND = (
     "timeout 5 getent hosts api2.cursor.sh >/dev/null 2>&1"
@@ -109,7 +106,7 @@ class ConfigurableCursor(CursorCli):
 
     async def setup(self, environment: BaseEnvironment) -> None:
         """Fix cloud DNS, upload files, then run base setup (installs cursor-agent)."""
-        await self._ensure_dns_resolution(environment)
+        await ensure_dns_resolution(environment, _DNS_FIX_COMMAND)
         await self._upload_sandbox_files(environment)
         await super().setup(environment)
 
@@ -158,24 +155,8 @@ class ConfigurableCursor(CursorCli):
                 cost_usd=self._cost_from_token_rates(usage, resolved[0]) if resolved else None,
             )
 
-    async def _ensure_dns_resolution(self, environment: BaseEnvironment) -> None:
-        """Prepend public DNS resolvers if the cloud sandbox cannot reach Cursor's API."""
-        result = await environment.exec(command=_DNS_FIX_COMMAND)
-        if result.return_code == 0:
-            logger.debug("DNS resolution fix applied")
-        else:
-            logger.warning("DNS resolution fix failed: %s", result.stderr)
-
     async def _upload_sandbox_files(self, environment: BaseEnvironment) -> None:
-        for target_path, source_path in self._sandbox_files.items():
-            resolved = Path(source_path).resolve()
-            if not resolved.is_file():
-                raise FileNotFoundError(
-                    f"sandbox_files: source '{source_path}' (resolved to '{resolved}') does not exist"
-                )
-            parent_dir = str(PurePosixPath(target_path).parent)
-            await environment.exec(command=f"mkdir -p {shlex.quote(parent_dir)}")
-            await environment.upload_file(source_path=resolved, target_path=target_path)
+        await upload_sandbox_files(environment, self._sandbox_files.items())
 
 
 def _sum_model_call_usage_by_step(

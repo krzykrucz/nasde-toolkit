@@ -34,7 +34,7 @@ from nasde_toolkit.plugin_registration import (
     register_plugin_skills,
     stage_referenced_skills,
 )
-from nasde_toolkit.token_metrics import dominant_normalized_score
+from nasde_toolkit.token_metrics import CURSOR_MODEL_PREFIX, HARBOR_COST_SOURCE_PREFIX, dominant_normalized_score
 
 if TYPE_CHECKING:
     from harbor.models.job.result import JobResult
@@ -1309,7 +1309,7 @@ def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dic
         agg["tokens"].append(usage.get("total_tokens", 0))
     if summary.get("cost_usd") is not None:
         agg["costs"].append(summary["cost_usd"])
-    if str(summary.get("cost_source") or "").startswith("harbor:"):
+    if str(summary.get("cost_source") or "").startswith(HARBOR_COST_SOURCE_PREFIX):
         agg["harbor_estimated"] = True
 
 
@@ -1335,7 +1335,7 @@ def _finalize_economics_row(label: tuple[str, str, str], agg: dict) -> dict:
 def _short_label(agent: str, model: str) -> str:
     short_agent = agent.removeprefix("claude-").removeprefix("codex-").removeprefix("gemini-").removeprefix("cursor-")
     short_agent = short_agent.replace("ntcoding-tactical-ddd-", "").replace("ntcoding-tactical-ddd", "tactical-ddd")
-    short_model = model.removeprefix("claude-").removeprefix("google/").removeprefix("cursor/")
+    short_model = model.removeprefix("claude-").removeprefix("google/").removeprefix(CURSOR_MODEL_PREFIX)
     return f"{short_agent} / {short_model}" if short_model else short_agent
 
 

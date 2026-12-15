@@ -33,6 +33,7 @@ from nasde_toolkit.pricing import ModelPrice, compute_cost_usd, pricing_as_of
 console = Console()
 
 CURSOR_MODEL_PREFIX = "cursor/"
+HARBOR_COST_SOURCE_PREFIX = "harbor:"
 
 
 @dataclass
@@ -139,7 +140,7 @@ def _harbor_estimated_economics(model: str, usage: TokenUsage, trajectory: dict)
     final_metrics = trajectory.get("final_metrics") or {}
     cost_usd = final_metrics.get("total_cost_usd")
     harbor_source = (final_metrics.get("extra") or {}).get("cost_source", "unknown")
-    cost_source = f"harbor:{harbor_source}" if cost_usd is not None else None
+    cost_source = f"{HARBOR_COST_SOURCE_PREFIX}{harbor_source}" if cost_usd is not None else None
     outcome = f"using Harbor estimate ({escape(cost_source)})" if cost_source else "cost left unset"
     console.print(
         f"  [yellow]No pricing for model {escape(repr(model))} in pricing.toml — {outcome}. "

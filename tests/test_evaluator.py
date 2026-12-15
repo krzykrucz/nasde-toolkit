@@ -866,6 +866,15 @@ def test_resolve_artifacts_dir_absolute_for_cursor_context_dir(tmp_path: Path, o
     assert _resolve_artifacts_dir(tmp_path, EvaluationConfig(backend="cursor", **options)) == str(tmp_path)
 
 
+@pytest.mark.parametrize("options", CONTEXT_OPTIONS)
+def test_resolve_artifacts_dir_makes_relative_workspace_absolute_for_cursor_context_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, options: dict[str, str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    artifacts_dir = _resolve_artifacts_dir(Path("workspace"), EvaluationConfig(backend="cursor", **options))
+    assert artifacts_dir == str(tmp_path / "workspace")
+
+
 @pytest.mark.parametrize("backend", ["claude", "codex", "cursor"])
 def test_resolve_artifacts_dir_unchanged_without_context_dir(tmp_path: Path, backend: str) -> None:
     assert _resolve_artifacts_dir(tmp_path, EvaluationConfig(backend=backend)) is None
