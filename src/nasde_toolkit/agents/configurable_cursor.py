@@ -107,7 +107,7 @@ class ConfigurableCursor(CursorCli):
     async def setup(self, environment: BaseEnvironment) -> None:
         """Fix cloud DNS, upload files, then run base setup (installs cursor-agent)."""
         await ensure_dns_resolution(environment, _DNS_FIX_COMMAND)
-        await self._upload_sandbox_files(environment)
+        await upload_sandbox_files(environment, self._sandbox_files.items())
         await super().setup(environment)
 
     def _model_arg(self) -> str:
@@ -154,9 +154,6 @@ class ConfigurableCursor(CursorCli):
                 cached_tokens=usage["cacheReadTokens"],
                 cost_usd=self._cost_from_token_rates(usage, resolved[0]) if resolved else None,
             )
-
-    async def _upload_sandbox_files(self, environment: BaseEnvironment) -> None:
-        await upload_sandbox_files(environment, self._sandbox_files.items())
 
 
 def _sum_model_call_usage_by_step(

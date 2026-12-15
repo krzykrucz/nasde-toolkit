@@ -95,7 +95,4 @@ class ConfigurableCodex(Codex):
         """Fix cloud DNS, run base setup, then upload configured files."""
         await ensure_dns_resolution(environment, _DNS_FIX_COMMAND)
         await super().setup(environment)
-        await self._upload_sandbox_files(environment)
-
-    async def _upload_sandbox_files(self, environment: BaseEnvironment) -> None:
         await upload_sandbox_files(environment, self._sandbox_files.items())

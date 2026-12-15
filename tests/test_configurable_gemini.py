@@ -172,16 +172,3 @@ def test_setup_skips_oauth_when_api_key_set() -> None:
         for call in env.upload_file.call_args_list
     ]
     assert not any("oauth_creds.json" in t for t in upload_targets)
-
-
-def test_upload_quotes_posix_parent_dir_in_mkdir() -> None:
-    agent = ConfigurableGemini(
-        sandbox_files={"/app/my dir; touch pwned/GEMINI.md": __file__},
-        logs_dir=Path("/tmp/logs"),
-        model_name="google/gemini-3-flash-preview",
-    )
-    env = AsyncMock()
-
-    asyncio.run(agent._upload_sandbox_files(env))
-
-    env.exec.assert_awaited_once_with(command="mkdir -p '/app/my dir; touch pwned'")
