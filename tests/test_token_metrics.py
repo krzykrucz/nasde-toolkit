@@ -212,3 +212,15 @@ def test_harbor_fallback_warning_prints_bracketed_model_literally(
     out = capsys.readouterr().out
     assert "[beta]" in out
     assert "harbor:litellm" in out
+
+
+def test_build_trial_economics_null_model_keeps_tokens_and_leaves_cost_unset(tmp_path: Path) -> None:
+    (tmp_path / "agent").mkdir()
+    (tmp_path / "agent" / "trajectory.json").write_text(json.dumps(CODEX_TRAJ))
+
+    econ = build_trial_economics(tmp_path, None, load_pricing())
+
+    assert econ["token_usage"]["total_tokens"] == 2_854_816
+    assert econ["cost_usd"] is None
+    assert econ["cost_source"] is None
+    assert econ["model_name"] == ""
