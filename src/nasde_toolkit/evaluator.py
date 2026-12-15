@@ -918,7 +918,7 @@ def _resolve_model_name(trial_dir: Path) -> str:
     config_path = trial_dir / "config.json"
     if config_path.exists():
         config = _load_json(config_path)
-        model: str = config.get("agent", {}).get("model_name", "")
+        model: str = config.get("agent", {}).get("model_name") or ""
         return model
     return ""
 

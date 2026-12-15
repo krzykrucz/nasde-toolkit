@@ -92,7 +92,7 @@ def read_trajectory(trial_dir: Path) -> dict | None:
 
 def build_trial_economics(
     trial_dir: Path,
-    model: str,
+    model: str | None,
     pricing: dict[str, ModelPrice],
 ) -> dict:
     """Assemble the economics block for one trial (used by run and export paths).
@@ -103,6 +103,7 @@ def build_trial_economics(
     scalar score/cost ratio whose zero point is arbitrary. See ADR-011. A Cursor
     model absent from the catalog uses Harbor's trajectory cost (ADR-015).
     """
+    model = model or ""
     trajectory = read_trajectory(trial_dir)
     usage = extract_token_usage(trajectory) if trajectory is not None else None
     if trajectory is None or usage is None:
