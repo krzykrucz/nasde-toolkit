@@ -530,3 +530,42 @@ def test_cursor_backend_warns_on_allowed_tools(capsys: pytest.CaptureFixture[str
 def test_cursor_backend_silent_without_allowed_tools(capsys: pytest.CaptureFixture[str]) -> None:
     CursorSubprocessBackend()._warn_unsupported_options(EvaluationConfig(max_turns=5))
     assert capsys.readouterr().out == ""
+
+
+def test_cursor_backend_warns_on_explicit_empty_allowed_tools(capsys: pytest.CaptureFixture[str]) -> None:
+    CursorSubprocessBackend()._warn_unsupported_options(EvaluationConfig(allowed_tools=[]))
+    assert "allowed_tools" in capsys.readouterr().out
+
+
+def test_cursor_backend_resolves_relative_add_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    workspace = tmp_path / "workspace"
+    trial = tmp_path / "trial"
+    workspace.mkdir()
+    trial.mkdir()
+    monkeypatch.chdir(tmp_path)
+    backend = CursorSubprocessBackend()
+    eval_config = EvaluationConfig(backend="cursor", append_system_prompt="Be strict.", include_trajectory=True)
+
+    with (
+        patch.object(backend, "validate_cli_installed"),
+        patch.object(backend, "_run_subprocess", new_callable=AsyncMock, return_value="{}") as run,
+    ):
+        asyncio.run(backend.run_evaluation("judge", Path("workspace"), eval_config, tmp_path, Path("trial")))
+
+    cmd = run.await_args.args[0]
+    add_dirs = [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "--add-dir"]
+    assert add_dirs == [str(trial.resolve()), str(workspace.resolve())]
+
+
+def test_cursor_backend_rejects_oversized_command_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("nasde_toolkit.evaluator_backends.cursor_subprocess.os.name", "nt")
+    backend = CursorSubprocessBackend()
+
+    with (
+        patch.object(backend, "validate_cli_installed"),
+        patch.object(backend, "_run_subprocess", new_callable=AsyncMock) as run,
+        pytest.raises(RuntimeError, match="32767"),
+    ):
+        asyncio.run(backend.run_evaluation("x" * 40_000, tmp_path, EvaluationConfig(backend="cursor"), tmp_path))
+
+    run.assert_not_awaited()

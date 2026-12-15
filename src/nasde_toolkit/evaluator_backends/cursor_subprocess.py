@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from nasde_toolkit.evaluator_backends.protocol import AGENT_DIFF_FILENAME
 from nasde_toolkit.token_metrics import CURSOR_MODEL_PREFIX
 
 console = Console()
+
+_WINDOWS_COMMAND_LINE_LIMIT = 32767
 
 _JUDGE_RULE_TEMPLATE = """---
 description: nasde judge instructions
@@ -56,7 +59,9 @@ class CursorSubprocessBackend:
         temp_dir = Path(tempfile.mkdtemp(prefix="nasde_eval_")) if _has_context_options(eval_config) else None
         try:
             cmd = self._build_command_with_context(workspace_path, eval_config, project_root, trial_dir, temp_dir)
-            return await self._run_subprocess([*cmd, "--", prompt], temp_dir or workspace_path, dict(os.environ))
+            full_command = [*cmd, "--", prompt]
+            _ensure_command_fits_windows_limit(full_command)
+            return await self._run_subprocess(full_command, temp_dir or workspace_path, dict(os.environ))
         finally:
             if temp_dir:
                 shutil.rmtree(temp_dir, ignore_errors=True)
@@ -83,7 +88,7 @@ class CursorSubprocessBackend:
         raise SystemExit(1)
 
     def _warn_unsupported_options(self, eval_config: EvaluationConfig) -> None:
-        if not eval_config.allowed_tools:
+        if eval_config.allowed_tools is None:
             return
         console.print(
             f"[yellow]WARNING: \\[evaluation] allowed_tools = {eval_config.allowed_tools} is ignored by the "
@@ -107,7 +112,7 @@ class CursorSubprocessBackend:
         if _stage_mcp_config(eval_config, project_root, cursor_dir):
             cmd.append("--approve-mcps")
         _stage_system_prompt_rule(eval_config, cursor_dir)
-        cmd.extend(["--add-dir", str(workspace_path)])
+        cmd.extend(["--add-dir", str(workspace_path.resolve())])
         return cmd
 
     def _build_command(self, eval_config: EvaluationConfig, trial_dir: Path | None) -> list[str]:
@@ -122,11 +127,8 @@ class CursorSubprocessBackend:
             "--model",
             eval_config.model.removeprefix(CURSOR_MODEL_PREFIX),
         ]
-        needs_trial_dir = trial_dir is not None and (
-            eval_config.include_trajectory or (trial_dir / AGENT_DIFF_FILENAME).exists()
-        )
-        if needs_trial_dir:
-            cmd.extend(["--add-dir", str(trial_dir)])
+        if trial_dir is not None and (eval_config.include_trajectory or (trial_dir / AGENT_DIFF_FILENAME).exists()):
+            cmd.extend(["--add-dir", str(trial_dir.resolve())])
         return cmd
 
     async def _run_subprocess(self, cmd: list[str], cwd: Path, env: dict[str, str]) -> str:
@@ -156,6 +158,18 @@ class CursorSubprocessBackend:
 def uses_context_dir(eval_config: EvaluationConfig) -> bool:
     """True when the judge runs in a temp cwd, so the prompt must name the workspace by absolute path."""
     return eval_config.backend == "cursor" and _has_context_options(eval_config)
+
+
+def _ensure_command_fits_windows_limit(cmd: list[str]) -> None:
+    if os.name != "nt":
+        return
+    command_length = len(subprocess.list2cmdline(cmd)) + 1
+    if command_length > _WINDOWS_COMMAND_LINE_LIMIT:
+        raise RuntimeError(
+            f"cursor-agent command line is {command_length} characters, over the Windows limit of "
+            f"{_WINDOWS_COMMAND_LINE_LIMIT}; cursor-agent accepts the prompt only as an argument. "
+            "Use a smaller assessment rubric or another judge backend ([evaluation] backend)."
+        )
 
 
 def _has_context_options(eval_config: EvaluationConfig) -> bool:
