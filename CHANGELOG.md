@@ -69,7 +69,7 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
   real, but orjson 3.13.0 is the latest release and no fix exists yet; orjson
   enters only transitively via `opik`, which serializes trace data nasde builds
   itself. Remove the ignores and raise the floor once orjson ships a fix.
-  ([#104])
+  ([#20-krz])
 
 ## [0.7.0] — 2026-10-15
 
@@ -773,3 +773,4 @@ Initial release under the **nasde-toolkit** name (rebrand from
 [#101]: https://github.com/NoesisVision/nasde-toolkit/pull/101
 [gh-litellm-2026-04]: https://github.com/BerriAI/litellm/security/advisories/GHSA-xqmj-j6mv-4862
 [#102]: https://github.com/NoesisVision/nasde-toolkit/pull/102
+[#20-krz]: https://github.com/krzykrucz/nasde-toolkit/pull/20
