@@ -612,3 +612,48 @@ def test_ensure_auth_cursor_missing_raises(capsys: pytest.CaptureFixture[str]) -
     assert "GROK_BUILD_API_KEY" in out
     assert ".env" in out
     assert "export_cursor_api_key.sh" in out
+
+
+def test_cursor_variant_economics_use_project_pricing_override_and_harbor_gets_no_pricing(
+    tmp_project: ProjectConfig,
+) -> None:
+    from nasde_toolkit.pricing import load_pricing_layered
+    from nasde_toolkit.token_metrics import build_trial_economics
+
+    variant_dir = tmp_project.project_dir / "variants" / "cursor-vanilla"
+    variant_dir.mkdir(parents=True)
+    (variant_dir / "AGENTS.md").write_text("# Cursor")
+    (variant_dir / "variant.toml").write_text('agent = "cursor"\nmodel = "cursor/composer-2.5"')
+    _generate_harbor_config(variant_dir, "cursor-vanilla")
+    (tmp_project.project_dir / "pricing.toml").write_text(
+        dedent(
+            """\
+            [models."cursor/composer-2.5"]
+            input_per_1m = 100.0
+            output_per_1m = 200.0
+            cached_input_per_1m = 100.0
+            cache_write_per_1m = 100.0
+            as_of = "2026-12-15"
+            source = "project override"
+            """
+        )
+    )
+    trial_dir = tmp_project.project_dir / "trial"
+    (trial_dir / "agent").mkdir(parents=True)
+    trajectory = {"final_metrics": {"total_prompt_tokens": 1_000_000, "total_completion_tokens": 1_000_000}}
+    (trial_dir / "agent" / "trajectory.json").write_text(json.dumps(trajectory))
+
+    merged = _build_merged_config(
+        config=tmp_project,
+        variant_config_path=variant_dir / "harbor_config.json",
+        variant_name="cursor-vanilla",
+        model="cursor/composer-2.5",
+        timeout_sec=None,
+        tasks_filter=None,
+    )
+    economics = build_trial_economics(trial_dir, "cursor/composer-2.5", load_pricing_layered(tmp_project.project_dir))
+
+    assert "pricing" not in merged["agents"][0]
+    assert "pricing" not in merged["agents"][0].get("kwargs", {})
+    assert economics["cost_usd"] == pytest.approx(300.0)
+    assert economics["cost_source"] == "pricing.toml"
