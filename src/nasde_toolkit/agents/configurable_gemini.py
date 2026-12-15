@@ -161,7 +161,7 @@ class ConfigurableGemini(GeminiCli):
            config into the file that Harbor created.
         """
         await ensure_dns_resolution(environment, _DNS_FIX_COMMAND)
-        await self._upload_sandbox_files(environment)
+        await upload_sandbox_files(environment, self._sandbox_files.items())
         await super().setup(environment)
         await self._inject_oauth_if_needed(environment)
 
@@ -178,6 +178,3 @@ class ConfigurableGemini(GeminiCli):
         logger.info("Injecting Gemini OAuth credentials into sandbox")
         await _write_oauth_to_sandbox(environment, oauth_creds_json)
         logger.info("Gemini OAuth injection complete")
-
-    async def _upload_sandbox_files(self, environment: BaseEnvironment) -> None:
-        await upload_sandbox_files(environment, self._sandbox_files.items())
