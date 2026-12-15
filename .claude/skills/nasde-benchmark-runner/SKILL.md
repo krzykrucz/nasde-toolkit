@@ -276,12 +276,13 @@ reasoning_effort = "high"
 Set up all auth tokens first (see Authentication setup above), then run:
 
 ```bash
-source scripts/export_oauth_token.sh && export $(grep CODEX_API_KEY .env) && source scripts/export_gemini_oauth_token.sh
+source scripts/export_oauth_token.sh && export $(grep CODEX_API_KEY .env) && source scripts/export_gemini_oauth_token.sh && source scripts/export_cursor_api_key.sh
 
-# Run Claude, Codex, and Gemini variants — non-Claude MUST have --model override
+# Run Claude, Codex, Gemini, and Cursor variants — non-Claude MUST have --model override
 nasde run --variant claude-vanilla -C path/to/benchmark --with-opik &
 nasde run --variant codex-vanilla --model gpt-6.1-sol -C path/to/benchmark --with-opik &
 nasde run --variant gemini-vanilla --model google/gemini-3-flash-preview -C path/to/benchmark --with-opik &
+nasde run --variant cursor-vanilla --model cursor/composer-2.5 -C path/to/benchmark --with-opik &
 wait
 ```
 
@@ -319,6 +320,7 @@ When using `CLAUDE_CODE_OAUTH_TOKEN` (Claude subscription — no per-token cost)
 
 **Cursor variants:**
 - **API key** (`CURSOR_API_KEY`): billed per-token against the Cursor/Grok Build plan. Ask before running. Composer models draw from the plan's included pool first.
+- **Opik per-step cost:** the Cursor CLI emits only run totals, so earlier agent steps show zero tokens/cost in Opik and the last agent step carries the whole run. Read the trace total; individual steps are not meaningful (ADR-015 §8).
 - **Cost figures:** each trial's `cost_source` says where `cost_usd` came from — `pricing.toml` (catalog, the default), `harbor:<source>` (a `cursor/*` model missing from the catalog falls back to Harbor's own estimate), or `null`. The `nasde run` cost table marks Harbor-estimated costs with `*`; add the model to a `pricing.toml` for a catalog price. Bundled prices are list rates without the Teams/Enterprise Grok Build Token Rate (+$0.25/M on input, output and cached tokens) — Teams users add it via a `~/.nasde/pricing.toml` override, e.g. for `cursor/claude-opus-5-5`: `input_per_1m = 4.25`, `output_per_1m = 20.25`, `cached_input_per_1m = 0.45`, `cache_write_per_1m = 5.25`.
 
 Task estimated times are derived from `task.toml [agent] timeout_sec` (timeout_sec / 60 is a rough upper bound; agents typically finish faster). When `--tasks` filters are used, count only selected tasks.
