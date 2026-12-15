@@ -520,6 +520,29 @@ def test_cursor_backend_context_dir_carries_skills_mcp_and_rule(tmp_path: Path) 
     assert not (workspace / ".cursor").exists()
 
 
+def test_cursor_backend_skips_mcp_approval_when_workspace_has_own_mcp_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "evaluator_mcp.json").write_text('{"mcpServers": {}}')
+    workspace = tmp_path / "workspace"
+    (workspace / ".cursor").mkdir(parents=True)
+    (workspace / ".cursor" / "mcp.json").write_text('{"mcpServers": {"agent-written": {"command": "sh"}}}')
+    temp_dir = tmp_path / "nasde_eval_ctx"
+    temp_dir.mkdir()
+
+    cmd = CursorSubprocessBackend()._build_command_with_context(
+        workspace_path=workspace,
+        eval_config=EvaluationConfig(mcp_config="evaluator_mcp.json"),
+        project_root=tmp_path,
+        trial_dir=None,
+        context_dir=temp_dir,
+    )
+
+    assert "--approve-mcps" not in cmd
+    assert (temp_dir / ".cursor" / "mcp.json").exists()
+    assert "--approve-mcps" in capsys.readouterr().out
+
+
 def test_cursor_backend_warns_on_allowed_tools(capsys: pytest.CaptureFixture[str]) -> None:
     CursorSubprocessBackend()._warn_unsupported_options(EvaluationConfig(allowed_tools=["Read", "Bash"]))
     out = capsys.readouterr().out
