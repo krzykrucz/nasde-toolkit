@@ -276,7 +276,7 @@ def test_economics_row_carries_model_name(tmp_path: Path) -> None:
 
 
 def _row_from_trial_sources(sources: list[str | None]) -> dict:
-    groups: dict[tuple[str, str, str], dict] = {}
+    groups: dict[tuple[str, str, str, str], dict] = {}
     for source in sources:
         _accumulate_economics(
             groups,
@@ -328,3 +328,43 @@ def test_harbor_estimate_note_printed_only_when_flagged(capsys: pytest.CaptureFi
     assert "*" in out
     assert "Harbor" in out
     assert "pricing.toml" in out
+
+
+def test_identical_tuple_across_families_stays_separate_rows() -> None:
+    groups: dict[tuple[str, str, str, str], dict] = {}
+    summary = {
+        "agent_name": "vanilla",
+        "model_name": "claude-opus-5-5",
+        "reasoning_effort": "",
+        "groups": [{"dominant": True, "normalized_score_mean": 0.5}],
+        "token_usage": {"total_tokens": 1000},
+        "cost_usd": 0.25,
+    }
+    _accumulate_economics(groups, summary, "claude")
+    _accumulate_economics(groups, summary, "cursor")
+    rows = [_finalize_economics_row(label, agg) for label, agg in sorted(groups.items())]
+    assert [r["short_label"] for r in rows] == [
+        "claude: vanilla / opus-5-5",
+        "cursor: vanilla / opus-5-5",
+    ]
+    assert all(r["trials"] == 1 for r in rows)
+
+
+def test_print_economics_table_and_legend_escape_markup_in_labels(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nasde_toolkit.runner import _print_label_legend
+
+    _wide_console(monkeypatch)
+    groups: dict[tuple[str, str, str, str], dict] = {}
+    _accumulate_economics(
+        groups,
+        {"agent_name": "cursor-vanilla", "model_name": "cursor/m[context=1m]", "groups": [], "token_usage": None},
+        "cursor",
+    )
+    rows = [_finalize_economics_row(label, agg) for label, agg in groups.items()]
+    _print_economics_table(rows)
+    _print_label_legend(rows)
+    out = capsys.readouterr().out
+    assert "m[context=1m]" in out
+    assert rows[0]["short_label"] == "cursor: vanilla / m[context=1m]"
