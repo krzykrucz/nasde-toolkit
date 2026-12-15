@@ -23,12 +23,12 @@
 # shell, so errexit would persist and kill the terminal on any later non-zero
 # exit code.
 
-if [ -n "$CURSOR_API_KEY" ]; then
+if [ -n "${CURSOR_API_KEY:-}" ]; then
     echo "✓ CURSOR_API_KEY already set (${CURSOR_API_KEY:0:8}...)"
     return 0 2>/dev/null || exit 0
 fi
 
-_cursor_key="$GROK_BUILD_API_KEY"
+_cursor_key="${GROK_BUILD_API_KEY:-}"
 if [ -z "$_cursor_key" ] && command -v security >/dev/null 2>&1; then
     _cursor_key="$(security find-generic-password -s "cursor-api-key" -w 2>/dev/null)"
 fi
