@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from nasde_toolkit.config import ProjectConfig
@@ -1228,7 +1229,7 @@ def _print_economics_table(rows: list[dict]) -> None:
     for index, row in enumerate(rows, start=1):
         table.add_row(
             f"[{index}]",
-            row["short_label"],
+            escape(row["short_label"]),
             row["reasoning_effort"] or "—",
             str(row["trials"]),
             _fmt_score(row["score"], row["score_std"], row["trials"]),
@@ -1252,7 +1253,7 @@ def _print_label_legend(rows: list[dict]) -> None:
         return
     console.print("[dim]Legend:[/dim]")
     for index, row in enumerate(rows, start=1):
-        console.print(f"[dim]  [{index}] {row['full_label']}[/dim]")
+        console.print(f"[dim]  [{index}] {escape(row['full_label'])}[/dim]")
 
 
 def _print_location_hints(job_dir: Path) -> None:
@@ -1276,7 +1277,7 @@ def _print_eval_counts_table(result: JobResult) -> None:
 def _collect_economics_rows(job_dir: Path) -> list[dict]:
     from nasde_toolkit.evaluator import _collect_trial_dirs
 
-    groups: dict[tuple[str, str, str], dict] = {}
+    groups: dict[tuple[str, str, str, str], dict] = {}
     for trial_dir in _collect_trial_dirs(job_dir):
         summary_path = trial_dir / "assessment_summary.json"
         if not summary_path.exists():
@@ -1294,11 +1295,16 @@ def _trial_agent_family(trial_dir: Path) -> str:
     return _agent_type_from_import_path(import_path) or ""
 
 
-def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dict, agent_family: str) -> None:
-    key = (summary.get("agent_name", ""), summary.get("model_name", ""), summary.get("reasoning_effort", ""))
+def _accumulate_economics(groups: dict[tuple[str, str, str, str], dict], summary: dict, agent_family: str) -> None:
+    key = (
+        summary.get("agent_name", ""),
+        summary.get("model_name", ""),
+        summary.get("reasoning_effort", ""),
+        agent_family,
+    )
     agg = groups.setdefault(
         key,
-        {"trials": 0, "scores": [], "tokens": [], "costs": [], "harbor_estimated": False, "agent_family": agent_family},
+        {"trials": 0, "scores": [], "tokens": [], "costs": [], "harbor_estimated": False},
     )
     agg["trials"] += 1
     score = dominant_normalized_score(summary.get("groups", []))
@@ -1313,9 +1319,9 @@ def _accumulate_economics(groups: dict[tuple[str, str, str], dict], summary: dic
         agg["harbor_estimated"] = True
 
 
-def _finalize_economics_row(label: tuple[str, str, str], agg: dict) -> dict:
-    agent, model, effort = label
-    family_prefix = f"{agg['agent_family']}: " if agg.get("agent_family") else ""
+def _finalize_economics_row(label: tuple[str, str, str, str], agg: dict) -> dict:
+    agent, model, effort, agent_family = label
+    family_prefix = f"{agent_family}: " if agent_family else ""
     return {
         "full_label": family_prefix + (f"{agent} / {model}" if model else agent),
         "short_label": family_prefix + _short_label(agent, model),
