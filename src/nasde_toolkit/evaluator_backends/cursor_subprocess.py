@@ -110,7 +110,7 @@ class CursorSubprocessBackend:
         cursor_dir.mkdir()
         _stage_skills(eval_config, project_root, cursor_dir)
         if _stage_mcp_config(eval_config, project_root, cursor_dir):
-            cmd.append("--approve-mcps")
+            _append_mcp_approval(cmd, workspace_path)
         _stage_system_prompt_rule(eval_config, cursor_dir)
         cmd.extend(["--add-dir", str(workspace_path.resolve())])
         return cmd
@@ -189,6 +189,17 @@ def _stage_mcp_config(eval_config: EvaluationConfig, project_root: Path, cursor_
         return False
     shutil.copyfile(_resolve_path(eval_config.mcp_config, project_root), cursor_dir / "mcp.json")
     return True
+
+
+def _append_mcp_approval(cmd: list[str], workspace_path: Path) -> None:
+    if (workspace_path / ".cursor" / "mcp.json").exists():
+        console.print(
+            "[yellow]WARNING: the trial workspace has its own .cursor/mcp.json, so the cursor judge runs "
+            "without --approve-mcps (an agent-written MCP server must never be auto-approved); "
+            "\\[evaluation] mcp_config servers will not load for this trial.[/yellow]"
+        )
+        return
+    cmd.append("--approve-mcps")
 
 
 def _stage_system_prompt_rule(eval_config: EvaluationConfig, cursor_dir: Path) -> None:

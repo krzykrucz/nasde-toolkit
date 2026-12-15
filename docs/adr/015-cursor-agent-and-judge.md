@@ -199,7 +199,8 @@ flags.
    above). With `mcp_config` set, the judge runs `--approve-mcps` with
    `--add-dir <workspace>`; if `cursor-agent` reads `.cursor/mcp.json` from
    added dirs, an agent-written MCP server could be auto-approved and run on
-   the host. Unverified.
+   the host. Unverified, so nasde drops `--approve-mcps` (with a warning) when
+   the workspace has its own `.cursor/mcp.json`.
 7. **Pricing.** Bundled `cursor/*` entries at the published list rates
    (docs.grok.com/build/agents-window/models-and-pricing, formerly
    cursor.com/docs/models-and-pricing; re-checked 2026-12-02, unchanged). No
