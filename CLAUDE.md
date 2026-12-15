@@ -433,7 +433,7 @@ Cursor CLI variant:
   "agents": [
     {
       "import_path": "nasde_toolkit.agents.configurable_cursor:ConfigurableCursor",
-      "name": "variant-name",
+      "name": "cursor-vanilla",
       "model_name": "cursor/composer-2.5",
       "kwargs": {
         "sandbox_files": {

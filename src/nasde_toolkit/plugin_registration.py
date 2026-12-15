@@ -138,9 +138,9 @@ def collect_referenced_skill_dirs(
     relative to the variant dir, optional ``ref`` read from a temporary git
     worktree) but returns the resolved *directories* instead of flattening them
     into a ``sandbox_files`` map under ``/app/.claude/skills``. Codex, Gemini and Cursor
-    auto-discover skills only from a HOME-scoped dir, never from the agent's
-    ``/app`` cwd, so they take this dir list through Harbor's native
-    ``config.agent.skills`` mechanism. Claude keeps using
+    take this dir list through Harbor's native ``config.agent.skills`` mechanism
+    (Codex/Gemini scan only a HOME-scoped dir, never the agent's ``/app`` cwd;
+    ``cursor-agent`` also reads workspace skill dirs). Claude keeps using
     :func:`stage_referenced_skills`. See ADR-012.
 
     Paths are fully ``resolve()``d so they compare equal to the snapshot dirs
