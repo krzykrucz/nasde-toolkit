@@ -20,7 +20,7 @@ Your team uses AI coding agents. Which setup works best on your codebase, and ho
 
 These choices (provider, model, configuration) each come with a different trade-off between quality and price. NASDE measures the whole harness: the agent together with its skills and MCP servers, run against your own tasks. For every run it reports a quality score along with the tokens and dollars spent, broken down by model and provider. That gives you something concrete to base decisions on: which model to standardize on, where to invest, and whether a migration is worth it.
 
-It runs on your own machine with the subscription you already have. Supported today: Claude Code, Codex CLI, Gemini CLI and the Cursor Agent CLI. Planned: Pi and router-based setups.
+It runs on your own machine with the subscription you already have. Supported today: Claude Code, Codex CLI, Gemini CLI and the Cursor Agent CLI (part of Grok Build; nasde runs `cursor-agent`, not the `grok` CLI). Planned: Pi and router-based setups.
 
 ## How it works
 

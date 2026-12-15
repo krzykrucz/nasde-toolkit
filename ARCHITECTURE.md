@@ -292,14 +292,12 @@ classDiagram
     class ConfigurableClaude {
         -_sandbox_files: dict~str, str~
         +setup(environment)
-        -_ensure_dns_resolution(environment)
         -_upload_sandbox_files(environment)
         +name() str
     }
     class ConfigurableCodex {
         -_sandbox_files: dict~str, str~
         +setup(environment)
-        -_ensure_dns_resolution(environment)
         -_upload_sandbox_files(environment)
         +name() str
     }
@@ -307,7 +305,6 @@ classDiagram
         -_sandbox_files: dict~str, str~
         +setup(environment)
         -_inject_oauth_if_needed(environment)
-        -_ensure_dns_resolution(environment)
         -_upload_sandbox_files(environment)
         +name() str
     }
@@ -319,7 +316,6 @@ classDiagram
     class ConfigurableCursor {
         -_sandbox_files: dict~str, str~
         +setup(environment)
-        -_ensure_dns_resolution(environment)
         -_upload_sandbox_files(environment)
         +name() str
     }
@@ -334,7 +330,7 @@ classDiagram
     note for ConfigurableCursor "Injects AGENTS.md via sandbox_files\nSkills go through Harbor's native skill injection\nAttaches step metrics for Opik (run totals on the last agent step\nwhen cursor-agent sends no per-call usage)"
 ```
 
-Harbor natively handles auth, MCP servers, model selection, and timeout for all agents. `ConfigurableClaude`, `ConfigurableCodex`, `ConfigurableGemini` and `ConfigurableCursor` each add declarative file mapping from host to the sandbox via `sandbox_files` in `harbor_config.json`, plus a DNS resolution fix for cloud sandboxes. `ConfigurableGemini` additionally handles OAuth credential injection. The agent type is declared in the variant's `variant.toml` (`agent = "claude" | "codex" | "gemini" | "cursor"`), which selects the agent class.
+Harbor natively handles auth, MCP servers, model selection, and timeout for all agents. `ConfigurableClaude`, `ConfigurableCodex`, `ConfigurableGemini` and `ConfigurableCursor` each add declarative file mapping from host to the sandbox via `sandbox_files` in `harbor_config.json`, plus a DNS resolution fix for cloud sandboxes; both steps are shared in `agents/sandbox_setup.py`. `ConfigurableGemini` additionally handles OAuth credential injection. The agent type is declared in the variant's `variant.toml` (`agent = "claude" | "codex" | "gemini" | "cursor"`), which selects the agent class.
 
 ### Skill routing per agent (ADR-012)
 

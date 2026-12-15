@@ -551,7 +551,9 @@ def _resolve_task_name(result: dict) -> str:
 
 
 def _resolve_artifacts_dir(workspace_path: Path, eval_config: EvaluationConfig) -> str | None:
-    if eval_config.skills_dir or uses_context_dir(eval_config):
+    if uses_context_dir(eval_config):
+        return str(workspace_path.resolve())
+    if eval_config.skills_dir:
         return str(workspace_path)
     return None
 
