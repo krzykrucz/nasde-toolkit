@@ -52,6 +52,8 @@ Cursor Agent CLI and Harbor:
   `.agents/skills` and home `~/.cursor/skills`, `~/.agents/skills` always;
   `.claude/skills`, `.codex/skills` (project and home) only with third-party
   extensibility on. Skills are de-duplicated by real file path, not by name.
+  On 2026.12.14 the workspace `.claude/skills` loads by default (observed
+  2026-12-16, ADR-015 §3).
 - `cursor-agent`'s stream-json `result.usage` carries tokens only
   (`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`,
   `reasoningTokens`) — **no dollar cost**. It also emits per-model-call
@@ -92,7 +94,7 @@ Variant contract:
 |---|---|
 | `variant.toml` | `agent = "cursor"`, `model = "cursor/<base-slug>"` (e.g. `cursor/composer-2.5`) |
 | Instructions | `AGENTS.md` → `/app/AGENTS.md` (existing collection, no new code). No rules support — Claude has none either. |
-| Skills | `cursor_skills/<name>/` → Harbor-native `config.agent.skills` → `~/.cursor/skills` (ADR-012 machinery). `[[skill]]` and `[nasde.plugin]` skills follow automatically. The Claude-style `sandbox_files` route was considered and rejected (ADR-015 §3). Known caveat: `[[skill]]`/plugin skills also land in `/app/.claude/skills` for every agent, so with Cursor's third-party setting on they can be listed twice; not filtered. |
+| Skills | `cursor_skills/<name>/` → Harbor-native `config.agent.skills` → `~/.cursor/skills` (ADR-012 machinery). `[[skill]]` and `[nasde.plugin]` skills follow automatically. The Claude-style `sandbox_files` route was considered and rejected (ADR-015 §3). `[[skill]]`/plugin skills also land in `/app/.claude/skills` for Claude/Codex/Gemini agents, but not for Cursor: `cursor-agent` 2026.12.14 reads that dir by default and listed such a skill twice (ADR-015 §3). |
 | Effort | `reasoning_effort` / `--effort`, no local validation. Variants keep the base slug (`cursor/claude-opus-5-5`), so `config.json` `model_name`, pricing and the `reasoning_effort` stamp stay separate — same as Claude/Codex/Gemini. `ConfigurableCursor._model_arg` renders `--model <slug>-<effort>` (`claude-opus-5-5-high`); bracket-form models (`base[...]`) keep Harbor's `[effort=X]` merge; a model with no suffixed variants (`composer-2.5`) rejects effort at run time with the CLI's own error. Verified 2026-12-14 with cursor-agent 2026.12.10: the CLI rejects `[effort=X]` for these models and lists effort as suffixed slugs. |
 | MCP | Task-level `mcp_servers` work via Harbor (`~/.cursor/mcp.json` + `--yolo`). No Cursor equivalent of `claude_config.json` (unused in examples). |
 
@@ -128,7 +130,7 @@ item 7).
 | `allowed_tools` (default Read/Glob/Grep) | Always `--mode ask` (read-only). If `allowed_tools` is set: yellow warning, ignored. |
 | `max_turns` | Ignored silently (always set via default 60); documented. |
 | `skills_dir` | Temp cwd `.cursor/skills/` + `--add-dir <workspace>` (same as Claude's temp-dir trick). |
-| `mcp_config` | Copied to temp cwd `.cursor/mcp.json`, each server approved with `cursor-agent mcp enable <name>` in that cwd (never `--approve-mcps`, ADR-015 §6) + `--add-dir <workspace>`. |
+| `mcp_config` | Copied to temp cwd `.cursor/mcp.json`, each server approved with `cursor-agent mcp enable <name>` in that cwd (never `--approve-mcps`, ADR-015 §6) and its tool calls allowed by a temp-cwd `.cursor/cli.json` (`permissions.allow = ["Mcp(<name>:*)"]`, `deny: []`) + `--add-dir <workspace>`. |
 | `append_system_prompt` | Always-apply rule `.cursor/rules/nasde-judge.mdc` in temp cwd. Release gate: an e2e marker check that `-p --mode ask` loads it (E2E item 3); if it fails, switch to a prompt prefix. Hooks rejected (ADR-015 §6). |
 | trial dir (`include_trajectory` / diff) | `--add-dir <trial_dir>` |
 | `--no-session-persistence` | No equivalent; Cursor keeps the chat locally. Accepted. |

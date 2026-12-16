@@ -57,12 +57,22 @@ flags.
    cwd skills dir). `cursor-agent` 2026.11.22 always loads the project
    roots `.cursor/skills` and `.agents/skills`; it loads `.claude/skills` and
    `.codex/skills` only when its third-party extensibility setting is on.
+   That no longer holds on 2026.12.14: it loads the workspace `.claude/skills`
+   under the default config. A live trial (2026-12-16) listed a `[[skill]]`
+   `refactor` twice, from `/root/.cursor/skills/refactor/SKILL.md` and from
+   `/app/.claude/skills/refactor/SKILL.md`; a host repro gave two entries with
+   both copies and one with only `~/.cursor/skills`. So for a Cursor agent
+   nasde no longer stages `[[skill]]`/plugin skills into `/app/.claude/skills/`
+   and keeps only the native route (`runner._derived_sandbox_files_for_agent`;
+   copies from an older `harbor_config.json` are on `_nasde_derived_keys` and
+   drop on the next run).
    - `cursor_skills/` → `sandbox_files` → `/app/.cursor/skills/`: workable,
      but needs a Cursor target in `stage_skill_dir` (hard-wired to
      `/app/.claude/skills`), a second `[[skill]]`/plugin staging pass and a
      third skill-routing style. Rejected: more code than one dict entry.
    - Reuse Claude's `skills/` → `/app/.claude/skills/`: no new code, but
-     discovery depends on Cursor's third-party setting. Rejected.
+     discovery depended on Cursor's third-party setting (2026.11.22) and is a
+     CLI default that may change again. Rejected.
 4. **Effort.** Variants declare the base model slug + `reasoning_effort`, as
    for every other family, so `config.json` `model_name`, the per-`(agent,
    model, effort)` grouping and exact-match pricing all keep the base slug.
@@ -98,7 +108,8 @@ flags.
    for Claude's `--allowedTools Read,Glob,Grep`; a custom `allowed_tools` is
    warned about and ignored. `max_turns` has no equivalent and is ignored.
    `skills_dir`, `mcp_config` (`.cursor/mcp.json`, each server approved with
-   `cursor-agent mcp enable <name>` in the temp cwd) and
+   `cursor-agent mcp enable <name>` in the temp cwd and its tool calls allowed
+   by a `.cursor/cli.json` rule `Mcp(<name>:*)`) and
    `append_system_prompt` (always-apply `.cursor/rules/nasde-judge.mdc`) share
    one temp cwd with `--add-dir <workspace>` — the pattern Claude already uses
    for `skills_dir` — so the trial workspace is never written to. Hidden
@@ -204,10 +215,21 @@ flags.
    <name>` in the temp cwd for each staged server before the judge starts. A
    failed approval fails that evaluation. Observed offline on 2026.12.14
    (`mcp list`/`mcp enable`, no model call): the approval is stored per cwd
-   in `~/.cursor/projects/<cwd-slug>/mcp-approvals.json` as `<name>-<config
-   hash>`, so a workspace server is not approved even when it reuses a judge
-   server's name with another config. Not yet confirmed in a live `-p` judge
-   run.
+   in `~/.cursor/projects/<cwd-slug>/mcp-approvals.json` as `<name>-<hash>`,
+   so a workspace server is not approved even when it reuses a judge server's
+   name with another config. The hash seems to cover the project path too, not
+   only the server config: the same `mcp.json` gave different hashes in two
+   cwds. Checked live on 2026-12-16 (`cursor-agent` 2026.12.14,
+   `composer-2.5`) with a stdio probe server: after `mcp enable` a real `-p
+   --mode ask` judge starts the server and lists its tools, but headless
+   `cursor-agent` rejects every MCP tool call no permission rule allows
+   ("User rejected MCP: <server>-<tool>"), also in the default mode and with
+   a fresh CLI config. So nasde also writes `.cursor/cli.json` in the temp cwd
+   with `permissions.allow = ["Mcp(<name>:*)"]` per staged server (`deny: []`
+   is required by the schema); with it the judge calls the tool. Both steps
+   are needed: an allow rule without `mcp enable` gives "MCP server does not
+   exist". The file lives only in the temp cwd, never in the user's global
+   config or the trial workspace, and names only the staged servers.
 7. **Pricing.** Bundled `cursor/*` entries at the published list rates
    (docs.grok.com/build/agents-window/models-and-pricing, formerly
    cursor.com/docs/models-and-pricing; re-checked 2026-12-02, unchanged). No
@@ -332,12 +354,12 @@ flags.
   them together. See Decision 9.
 - `cost_source` is a new economics field (all agents; `"pricing.toml"` for
   catalog-priced trials).
-- `[[skill]]`/`[nasde.plugin]` skills also reach every agent's
-  `/app/.claude/skills/` through `sandbox_files` (ADR-009). Codex and Gemini
-  never read that dir; Cursor does when third-party extensibility is on. It
-  de-duplicates by real file path, not skill name, so such a skill can be
-  listed twice (no error, slightly more context). Not filtered; revisit if
-  observed.
+- `[[skill]]`/`[nasde.plugin]` skills also reach Claude, Codex and Gemini
+  agents' `/app/.claude/skills/` through `sandbox_files` (ADR-009); Codex and
+  Gemini never read that dir. Cursor 2026.12.14 does, by default, and
+  de-duplicates by real file path, not skill name, so a skill there and in
+  `~/.cursor/skills` was listed twice (observed 2026-12-16). nasde therefore
+  skips the `/app/.claude/skills/` staging for Cursor agents (Decision 3).
 - Cursor's prices change often; the three bundled entries need re-verification
   like every other catalog entry. Pricing keys on the base slug
   (`cursor/claude-opus-5-5`), never on the rendered `-high` slug. A `cursor/*`

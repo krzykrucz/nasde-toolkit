@@ -256,7 +256,7 @@ Backends are pluggable via the `EvaluatorBackend` Protocol in `src/nasde_toolkit
 
 - `ClaudeSubprocessBackend` invokes `claude -p --output-format json --model <model> --max-turns <n> --allowedTools ... [--append-system-prompt ...] [--mcp-config ...] [--add-dir ...]`. The `--bare` flag is deliberately omitted so the CLI reads OAuth tokens from the keychain and auto-discovers skills.
 - `CodexSubprocessBackend` invokes `codex exec --json --full-auto --skip-git-repo-check --color never --model <model>` and parses the JSONL event stream emitted to stdout.
-- `CursorSubprocessBackend` invokes `cursor-agent -p --output-format json --trust --mode ask --model <model>` (`--mode ask` is the read-only mode; `allowed_tools` is warned about and ignored, `max_turns` is ignored). `skills_dir`, `mcp_config` and `append_system_prompt` are staged into a temp cwd (`.cursor/skills`, `.cursor/mcp.json`, an always-apply `.cursor/rules/nasde-judge.mdc`) with the workspace added via `--add-dir`; the prompt then names the workspace and trajectory by absolute path (ADR-015).
+- `CursorSubprocessBackend` invokes `cursor-agent -p --output-format json --trust --mode ask --model <model>` (`--mode ask` is the read-only mode; `allowed_tools` is warned about and ignored, `max_turns` is ignored). `skills_dir`, `mcp_config` and `append_system_prompt` are staged into a temp cwd (`.cursor/skills`, `.cursor/mcp.json`, an always-apply `.cursor/rules/nasde-judge.mdc`) with the workspace added via `--add-dir`; each staged MCP server is approved with `cursor-agent mcp enable <name>` there and its tool calls are allowed by a temp-cwd `.cursor/cli.json` (`Mcp(<name>:*)`); the prompt then names the workspace and trajectory by absolute path (ADR-015).
 
 When `include_trajectory` is set to `true`, the evaluator prompt includes a reference to the agent's ATIF trajectory file (`agent/trajectory.json`), and the trial directory is added to the backend's `--add-dir` set so the evaluator can read it. This enables assessment dimensions that evaluate the agent's process (tool usage, efficiency, decision-making) alongside the final output. The trajectory file is not preprocessed — the evaluator reads it directly via the Read tool.
 
@@ -338,9 +338,9 @@ Claude Code discovers skills from its working directory, so Claude skills ride `
 into `/app/.claude/skills/<name>/` (and `~/.claude/skills/<name>/`). Codex and Gemini discover
 skills **only from a HOME-scoped directory** (`$HOME/.agents/skills`, `~/.gemini/skills`), never
 from `/app`. Cursor is routed the same way (`~/.cursor/skills`), but `cursor-agent` also reads
-workspace skill dirs (`.cursor/skills`, `.claude/skills`, `.agents/skills`, ...), so `[[skill]]` /
-`[nasde.plugin]` skills, which are also staged into `/app/.claude/skills/`, may be visible twice
-(unverified, pending a real run). Their skills are therefore not uploaded as sandbox files: nasde lists the skill
+workspace skill dirs (`.cursor/skills`, `.claude/skills`, `.agents/skills`, ...), so for a Cursor
+agent `[[skill]]` / `[nasde.plugin]` skills are not also staged into `/app/.claude/skills/` (they
+were listed twice in a live run, ADR-015 §3). Their skills are therefore not uploaded as sandbox files: nasde lists the skill
 directories in Harbor's native `config.agent.skills` (`runner._collect_native_skill_dirs`), and
 Harbor copies them into the HOME-scoped location inside the agent's `run()`. The list is
 regenerated each run and tracked via `_nasde_derived_skills`, so a removed skill drops out and a

@@ -139,6 +139,8 @@ allowed_tools = ["Read", "Glob", "Grep", "mcp__code-analysis__analyze"]
 
 MCP tool names follow the `mcp__<server>__<tool>` convention. If you override `allowed_tools`, you must include the MCP tools explicitly.
 
+With `backend = "cursor"`, `allowed_tools` is ignored. Nasde approves each server in `mcp_config` with `cursor-agent mcp enable <name>` and allows its tools with a `.cursor/cli.json` rule (`Mcp(<name>:*)`), both in a temp directory, so your own Cursor config and the trial workspace are left untouched.
+
 ### All options
 
 | Setting | Default | Purpose |
