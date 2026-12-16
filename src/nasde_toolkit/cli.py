@@ -400,8 +400,10 @@ def eval_command(
     """Run post-hoc assessment of trial artifacts."""
     from nasde_toolkit.config import load_project_config
     from nasde_toolkit.evaluator import evaluate_job
+    from nasde_toolkit.runner import _load_env_file
 
     config = load_project_config(project_dir.resolve())
+    _load_env_file(config.project_dir)
     _override_eval_repetitions(config, eval_repetitions)
     _override_eval_judge(config, eval_model, eval_backend)
 

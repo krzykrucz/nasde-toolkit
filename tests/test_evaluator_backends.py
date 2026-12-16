@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -515,32 +516,77 @@ def test_cursor_backend_context_dir_carries_skills_mcp_and_rule(tmp_path: Path) 
     rule = (temp_dir / ".cursor" / "rules" / "nasde-judge.mdc").read_text()
     assert "alwaysApply: true" in rule
     assert "Be strict." in rule
-    assert "--approve-mcps" in cmd
+    assert "--approve-mcps" not in cmd
     assert cmd[cmd.index("--add-dir") + 1] == str(workspace)
     assert not (workspace / ".cursor").exists()
 
 
-def test_cursor_backend_skips_mcp_approval_when_workspace_has_own_mcp_json(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    (tmp_path / "evaluator_mcp.json").write_text('{"mcpServers": {}}')
+def _mock_mcp_enable_process(returncode: int = 0, stderr: bytes = b"") -> AsyncMock:
+    process = AsyncMock(returncode=returncode)
+    process.communicate.return_value = (b"", stderr)
+    return process
+
+
+def test_cursor_backend_approves_only_staged_mcp_servers(tmp_path: Path) -> None:
+    (tmp_path / "evaluator_mcp.json").write_text('{"mcpServers": {"judge-a": {"command": "a"}, "judge-b": {}}}')
     workspace = tmp_path / "workspace"
     (workspace / ".cursor").mkdir(parents=True)
     (workspace / ".cursor" / "mcp.json").write_text('{"mcpServers": {"agent-written": {"command": "sh"}}}')
-    temp_dir = tmp_path / "nasde_eval_ctx"
-    temp_dir.mkdir()
+    backend = CursorSubprocessBackend()
 
-    cmd = CursorSubprocessBackend()._build_command_with_context(
-        workspace_path=workspace,
-        eval_config=EvaluationConfig(mcp_config="evaluator_mcp.json"),
-        project_root=tmp_path,
-        trial_dir=None,
-        context_dir=temp_dir,
-    )
+    with (
+        patch.object(backend, "validate_cli_installed"),
+        patch.object(backend, "_run_subprocess", new_callable=AsyncMock, return_value="{}") as run,
+        patch(
+            "nasde_toolkit.evaluator_backends.cursor_subprocess.asyncio.create_subprocess_exec",
+            new_callable=AsyncMock,
+            return_value=_mock_mcp_enable_process(),
+        ) as spawn,
+    ):
+        asyncio.run(
+            backend.run_evaluation("judge", workspace, EvaluationConfig(mcp_config="evaluator_mcp.json"), tmp_path)
+        )
 
-    assert "--approve-mcps" not in cmd
-    assert (temp_dir / ".cursor" / "mcp.json").exists()
-    assert "--approve-mcps" in capsys.readouterr().out
+    judge_cmd, judge_cwd, _env = run.await_args.args
+    assert [call.args for call in spawn.await_args_list] == [
+        ("cursor-agent", "mcp", "enable", "judge-a"),
+        ("cursor-agent", "mcp", "enable", "judge-b"),
+    ]
+    assert all(call.kwargs["cwd"] == str(judge_cwd) for call in spawn.await_args_list)
+    assert "--approve-mcps" not in judge_cmd
+
+
+def test_cursor_backend_fails_when_mcp_enable_fails(tmp_path: Path) -> None:
+    (tmp_path / "evaluator_mcp.json").write_text('{"mcpServers": {"judge-a": {"command": "a"}}}')
+    backend = CursorSubprocessBackend()
+
+    with (
+        patch.object(backend, "validate_cli_installed"),
+        patch.object(backend, "_run_subprocess", new_callable=AsyncMock) as run,
+        patch(
+            "nasde_toolkit.evaluator_backends.cursor_subprocess.asyncio.create_subprocess_exec",
+            new_callable=AsyncMock,
+            return_value=_mock_mcp_enable_process(returncode=1, stderr=b"not found"),
+        ),
+        pytest.raises(RuntimeError, match="mcp enable judge-a"),
+    ):
+        asyncio.run(
+            backend.run_evaluation("judge", tmp_path, EvaluationConfig(mcp_config="evaluator_mcp.json"), tmp_path)
+        )
+
+    run.assert_not_awaited()
+
+
+def test_cursor_backend_reports_oversized_prompt_on_e2big(tmp_path: Path) -> None:
+    with (
+        patch(
+            "nasde_toolkit.evaluator_backends.cursor_subprocess.asyncio.create_subprocess_exec",
+            new_callable=AsyncMock,
+            side_effect=OSError(errno.E2BIG, "Argument list too long"),
+        ),
+        pytest.raises(RuntimeError, match="E2BIG"),
+    ):
+        asyncio.run(CursorSubprocessBackend()._run_subprocess(["cursor-agent", "--model", "m"], tmp_path, {}))
 
 
 def test_cursor_backend_warns_on_allowed_tools(capsys: pytest.CaptureFixture[str]) -> None:

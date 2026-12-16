@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import errno
+import json
 import os
 import shutil
 import subprocess
@@ -19,6 +21,11 @@ from nasde_toolkit.token_metrics import CURSOR_MODEL_PREFIX
 console = Console()
 
 _WINDOWS_COMMAND_LINE_LIMIT = 32767
+
+_PROMPT_SIZE_HINT = (
+    "cursor-agent accepts the prompt only as an argument. "
+    "Use a smaller assessment rubric or another judge backend (\\[evaluation] backend)."
+)
 
 _JUDGE_RULE_TEMPLATE = """---
 description: nasde judge instructions
@@ -38,7 +45,10 @@ class CursorSubprocessBackend:
     `append_system_prompt` are delivered through a temp working dir
     (`.cursor/skills`, `.cursor/mcp.json`, an always-apply
     `.cursor/rules/nasde-judge.mdc`) with the trial workspace added via
-    `--add-dir`, so the workspace is never written to. `max_turns` has no
+    `--add-dir`, so the workspace is never written to. Staged MCP servers are
+    approved one by one with `cursor-agent mcp enable` in that temp dir (the
+    approval is keyed on server name and config), never with `--approve-mcps`,
+    so an agent-written workspace server is not approved. `max_turns` has no
     equivalent and is ignored; a custom `allowed_tools` is warned about and
     ignored. Authenticates via CURSOR_API_KEY, GROK_BUILD_API_KEY (both read
     by `cursor-agent` itself) or the `cursor-agent login` session. Uses the
@@ -61,6 +71,8 @@ class CursorSubprocessBackend:
             cmd = self._build_command_with_context(workspace_path, eval_config, project_root, trial_dir, temp_dir)
             full_command = [*cmd, "--", prompt]
             _ensure_command_fits_windows_limit(full_command)
+            if temp_dir:
+                await self._approve_staged_mcp_servers(temp_dir)
             return await self._run_subprocess(full_command, temp_dir or workspace_path, dict(os.environ))
         finally:
             if temp_dir:
@@ -109,8 +121,7 @@ class CursorSubprocessBackend:
         cursor_dir = context_dir / ".cursor"
         cursor_dir.mkdir()
         _stage_skills(eval_config, project_root, cursor_dir)
-        if _stage_mcp_config(eval_config, project_root, cursor_dir):
-            _append_mcp_approval(cmd, workspace_path)
+        _stage_mcp_config(eval_config, project_root, cursor_dir)
         _stage_system_prompt_rule(eval_config, cursor_dir)
         cmd.extend(["--add-dir", str(workspace_path.resolve())])
         return cmd
@@ -131,15 +142,48 @@ class CursorSubprocessBackend:
             cmd.extend(["--add-dir", str(trial_dir.resolve())])
         return cmd
 
-    async def _run_subprocess(self, cmd: list[str], cwd: Path, env: dict[str, str]) -> str:
+    async def _approve_staged_mcp_servers(self, context_dir: Path) -> None:
+        staged_mcp = context_dir / ".cursor" / "mcp.json"
+        if not staged_mcp.exists():
+            return
+        for server_name in json.loads(staged_mcp.read_text(encoding="utf-8")).get("mcpServers", {}):
+            await self._enable_mcp_server(server_name, context_dir)
+
+    async def _enable_mcp_server(self, server_name: str, context_dir: Path) -> None:
         process = await asyncio.create_subprocess_exec(
-            *cmd,
+            "cursor-agent",
+            "mcp",
+            "enable",
+            server_name,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            cwd=str(cwd),
-            env=env,
+            cwd=str(context_dir),
         )
+        stdout_bytes, stderr_bytes = await process.communicate()
+        if process.returncode != 0:
+            output = (stderr_bytes or stdout_bytes).decode(errors="replace").strip()
+            raise RuntimeError(
+                f"`cursor-agent mcp enable {server_name}` failed (exit code {process.returncode}), so the judge "
+                f"would run without the \\[evaluation] mcp_config tools: {output}"
+            )
+
+    async def _run_subprocess(self, cmd: list[str], cwd: Path, env: dict[str, str]) -> str:
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=str(cwd),
+                env=env,
+            )
+        except OSError as error:
+            if error.errno != errno.E2BIG:
+                raise
+            raise RuntimeError(
+                f"cursor-agent prompt is too large for one argument (E2BIG). {_PROMPT_SIZE_HINT}"
+            ) from error
         stdout_bytes, stderr_bytes = await process.communicate()
 
         if process.returncode != 0:
@@ -167,8 +211,7 @@ def _ensure_command_fits_windows_limit(cmd: list[str]) -> None:
     if command_length > _WINDOWS_COMMAND_LINE_LIMIT:
         raise RuntimeError(
             f"cursor-agent command line is {command_length} characters, over the Windows limit of "
-            f"{_WINDOWS_COMMAND_LINE_LIMIT}; cursor-agent accepts the prompt only as an argument. "
-            "Use a smaller assessment rubric or another judge backend ([evaluation] backend)."
+            f"{_WINDOWS_COMMAND_LINE_LIMIT}. {_PROMPT_SIZE_HINT}"
         )
 
 
@@ -184,22 +227,10 @@ def _stage_skills(eval_config: EvaluationConfig, project_root: Path, cursor_dir:
         shutil.copytree(skills_source, cursor_dir / "skills")
 
 
-def _stage_mcp_config(eval_config: EvaluationConfig, project_root: Path, cursor_dir: Path) -> bool:
+def _stage_mcp_config(eval_config: EvaluationConfig, project_root: Path, cursor_dir: Path) -> None:
     if not eval_config.mcp_config:
-        return False
-    shutil.copyfile(_resolve_path(eval_config.mcp_config, project_root), cursor_dir / "mcp.json")
-    return True
-
-
-def _append_mcp_approval(cmd: list[str], workspace_path: Path) -> None:
-    if (workspace_path / ".cursor" / "mcp.json").exists():
-        console.print(
-            "[yellow]WARNING: the trial workspace has its own .cursor/mcp.json, so the cursor judge runs "
-            "without --approve-mcps (an agent-written MCP server must never be auto-approved); "
-            "\\[evaluation] mcp_config servers will not load for this trial.[/yellow]"
-        )
         return
-    cmd.append("--approve-mcps")
+    shutil.copyfile(_resolve_path(eval_config.mcp_config, project_root), cursor_dir / "mcp.json")
 
 
 def _stage_system_prompt_rule(eval_config: EvaluationConfig, cursor_dir: Path) -> None:
@@ -207,4 +238,6 @@ def _stage_system_prompt_rule(eval_config: EvaluationConfig, cursor_dir: Path) -
         return
     rules_dir = cursor_dir / "rules"
     rules_dir.mkdir()
-    (rules_dir / "nasde-judge.mdc").write_text(_JUDGE_RULE_TEMPLATE.format(prompt=eval_config.append_system_prompt))
+    (rules_dir / "nasde-judge.mdc").write_text(
+        _JUDGE_RULE_TEMPLATE.format(prompt=eval_config.append_system_prompt), encoding="utf-8"
+    )
