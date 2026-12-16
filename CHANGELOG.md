@@ -80,6 +80,10 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
   `sandbox_files` target with a POSIX path and a quoted `mkdir`, so a
   Windows host no longer creates `\app\...` in the Linux container and a
   target path with spaces lands in the right dir. ([#18-krz])
+- `nasde eval` loads the project's `.env` (project dir or its parent), as
+  `nasde run` already does, so a judge key (e.g. `CURSOR_API_KEY`) or Opik
+  credentials kept there also work for a standalone re-evaluation.
+  ([#18-krz])
 
 ### Security
 - Pinned `aiohttp>=3.14.4`, `certifi>=2026.10.18`, `filelock>=4.2.1`,

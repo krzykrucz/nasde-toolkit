@@ -97,7 +97,8 @@ flags.
    --trust --mode ask`. `--mode ask` is the public read-only mode and stands in
    for Claude's `--allowedTools Read,Glob,Grep`; a custom `allowed_tools` is
    warned about and ignored. `max_turns` has no equivalent and is ignored.
-   `skills_dir`, `mcp_config` (`.cursor/mcp.json` + `--approve-mcps`) and
+   `skills_dir`, `mcp_config` (`.cursor/mcp.json`, each server approved with
+   `cursor-agent mcp enable <name>` in the temp cwd) and
    `append_system_prompt` (always-apply `.cursor/rules/nasde-judge.mdc`) share
    one temp cwd with `--add-dir <workspace>` — the pattern Claude already uses
    for `skills_dir` — so the trial workspace is never written to. Hidden
@@ -196,11 +197,17 @@ flags.
    check plants a `hooks.json` in a workspace and records whether it fires
    from cwd and from an `--add-dir` root; either outcome ships, and this
    section and the runner skill state the result (inconclusive, see Results
-   above). With `mcp_config` set, the judge runs `--approve-mcps` with
-   `--add-dir <workspace>`; if `cursor-agent` reads `.cursor/mcp.json` from
-   added dirs, an agent-written MCP server could be auto-approved and run on
-   the host. Unverified, so nasde drops `--approve-mcps` (with a warning) when
-   the workspace has its own `.cursor/mcp.json`.
+   above). With `mcp_config` set, the judge never passes `--approve-mcps`:
+   if `cursor-agent` reads `.cursor/mcp.json` from `--add-dir` roots
+   (unverified), that flag would also auto-approve an agent-written MCP server
+   and run it on the host. nasde instead runs `cursor-agent mcp enable
+   <name>` in the temp cwd for each staged server before the judge starts. A
+   failed approval fails that evaluation. Observed offline on 2026.12.14
+   (`mcp list`/`mcp enable`, no model call): the approval is stored per cwd
+   in `~/.cursor/projects/<cwd-slug>/mcp-approvals.json` as `<name>-<config
+   hash>`, so a workspace server is not approved even when it reuses a judge
+   server's name with another config. Not yet confirmed in a live `-p` judge
+   run.
 7. **Pricing.** Bundled `cursor/*` entries at the published list rates
    (docs.grok.com/build/agents-window/models-and-pricing, formerly
    cursor.com/docs/models-and-pricing; re-checked 2026-12-02, unchanged). No

@@ -128,7 +128,7 @@ item 7).
 | `allowed_tools` (default Read/Glob/Grep) | Always `--mode ask` (read-only). If `allowed_tools` is set: yellow warning, ignored. |
 | `max_turns` | Ignored silently (always set via default 60); documented. |
 | `skills_dir` | Temp cwd `.cursor/skills/` + `--add-dir <workspace>` (same as Claude's temp-dir trick). |
-| `mcp_config` | Copied to temp cwd `.cursor/mcp.json` + `--approve-mcps` + `--add-dir <workspace>`. |
+| `mcp_config` | Copied to temp cwd `.cursor/mcp.json`, each server approved with `cursor-agent mcp enable <name>` in that cwd (never `--approve-mcps`, ADR-015 §6) + `--add-dir <workspace>`. |
 | `append_system_prompt` | Always-apply rule `.cursor/rules/nasde-judge.mdc` in temp cwd. Release gate: an e2e marker check that `-p --mode ask` loads it (E2E item 3); if it fails, switch to a prompt prefix. Hooks rejected (ADR-015 §6). |
 | trial dir (`include_trajectory` / diff) | `--add-dir <trial_dir>` |
 | `--no-session-persistence` | No equivalent; Cursor keeps the chat locally. Accepted. |
