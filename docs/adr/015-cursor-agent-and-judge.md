@@ -326,6 +326,53 @@ flags.
 
     Revisit if `cursor.com/install` stops shipping `cursor-agent`, or if
     Harbor folds `CursorCli` into `GrokBuild`.
+11. **Isolation from the Cursor account (2026-12-16).** A Claude trial never
+    sees the user's personal setup: Harbor gives it a fresh
+    `CLAUDE_CONFIG_DIR`, and Claude Code plugins are installed only locally.
+    A Cursor trial did: `cursor-agent` downloads every plugin enabled on the
+    account behind `CURSOR_API_KEY` at agent session start. A live trial
+    listed about 90 skills: about 15 Cursor built-ins
+    (`~/.cursor/skills-cursor/`), nasde's `refactor`, and about 70 from
+    account plugins (Notion, Slack, superpowers, Atlassian, Grafana, miro,
+    ...). Those plugins also bring MCP servers and hooks: a host probe in a
+    fresh `HOME` ran an account plugin's hook, which wrote
+    `~/.config/incident-io-plugin/`.
+
+    `cursor-agent` 2026.12.15 has no switch for this. Its plugin loader
+    (`LocalPluginsService`) takes its flags from a hard-coded local agent
+    profile (`enableMarketplacePlugins`, `enableFirstPartyPlugins` are on for
+    every authenticated profile), not from `cli-config.json` or an env var;
+    the only plugin env var is `CURSOR_DISABLE_SPARSE_PLUGIN_CLONES`. Both
+    plugin download targets sit under one dir: `~/.cursor/plugins/cache`
+    (`cursor-marketplace.js`) and `~/.cursor/plugins/marketplaces`
+    (`marketplace-cache.js`), and a failed download only marks that plugin
+    as failed. So `ConfigurableCursor.configure()` runs, after Harbor's
+    skill copy, `rm -rf ~/.cursor/plugins && mkdir -p ~/.cursor &&
+    : > ~/.cursor/plugins`. A regular file where the CLI expects a dir
+    makes every plugin `mkdir` fail with ENOTDIR, also for root (the
+    container runs as root, so a read-only dir would not stop it).
+
+    Evidence: host probe, fresh `HOME`, `composer-2.5`, "list your skills":
+    84 skills without the file, 15 (the built-ins) with it. `~/.cursor/mcp.json`
+    servers are still listed (`cursor-agent mcp list`). Confirming trial
+    (`refactoring-skill`, container `cursor-agent` 2026.12.15): only the 15
+    built-ins plus `refactor` once from `/root/.cursor/skills`, reward 1.
+
+    Cursor's built-in skills (`~/.cursor/skills-cursor/`, re-synced at
+    start) stay, as Claude has its own built-ins. The block depends on an
+    undocumented CLI internal (the cache path); if a future `cursor-agent`
+    moves it, account plugins come back silently. Re-check with a skill-list
+    probe when bumping the CLI.
+
+    Alternatives considered:
+    - *A fresh `CURSOR_CONFIG_DIR`/`HOME`.* The plugin list comes from the
+      account at session start, so a fresh dir is repopulated. Rejected.
+    - *The authless local agent profile*
+      (`CURSOR_AGENT_CLI_AUTHLESS_MODE`), which turns plugins off. It also
+      turns off Cursor's backend, so `composer-2.5` and the other Cursor
+      models do not run. Rejected.
+    - *A warning instead of a block.* Benchmarks would still depend on the
+      key owner's account. Rejected.
 
 ## Consequences
 
@@ -360,6 +407,13 @@ flags.
   de-duplicates by real file path, not skill name, so a skill there and in
   `~/.cursor/skills` was listed twice (observed 2026-12-16). nasde therefore
   skips the `/app/.claude/skills/` staging for Cursor agents (Decision 3).
+- A Cursor agent no longer loads the plugins (skills, MCP servers, hooks) of
+  the account behind `CURSOR_API_KEY`; Cursor's built-in skills remain. The
+  block relies on the CLI's undocumented `~/.cursor/plugins` cache path, so
+  a CLI bump needs a skill-list probe (Decision 11). A plugin installed into
+  the image under `~/.cursor/plugins` is removed by the same step. The
+  Cursor judge runs on the host with the user's real `~/.cursor`, as the
+  Claude judge uses the real `~/.claude`.
 - Cursor's prices change often; the three bundled entries need re-verification
   like every other catalog entry. Pricing keys on the base slug
   (`cursor/claude-opus-5-5`), never on the rendered `-high` slug. A `cursor/*`

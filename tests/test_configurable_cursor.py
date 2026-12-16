@@ -122,6 +122,26 @@ def test_setup_calls_dns_fix_then_upload_then_parent() -> None:
     assert env.upload_file.await_count == 1
 
 
+def test_configure_blocks_account_plugins_after_parent_configure() -> None:
+    agent = _agent()
+    env = AsyncMock()
+    calls: list[str] = []
+
+    async def record_parent_configure(_self: object, _env: object) -> None:
+        calls.append("parent")
+
+    async def record_exec_as_agent(_env: object, command: str, **_kwargs: object) -> None:
+        calls.append(command)
+
+    with (
+        patch.object(ConfigurableCursor.__bases__[0], "configure", record_parent_configure),
+        patch.object(agent, "exec_as_agent", side_effect=record_exec_as_agent),
+    ):
+        asyncio.run(agent.configure(env))
+
+    assert calls == ["parent", "rm -rf ~/.cursor/plugins && mkdir -p ~/.cursor && : > ~/.cursor/plugins"]
+
+
 def test_upload_raises_on_missing_source() -> None:
     agent = _agent(sandbox_files={"/app/AGENTS.md": "/nonexistent/path.md"})
     env = AsyncMock()

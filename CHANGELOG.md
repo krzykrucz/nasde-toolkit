@@ -93,6 +93,12 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
   twice. `cursor-agent` 2026.12.14 reads the workspace `.claude/skills` by
   default, so for Cursor these skills now go only to `~/.cursor/skills`, not
   also to `/app/.claude/skills/`. ([#18-krz])
+- A Cursor agent trial no longer sees the plugins of the account behind
+  `CURSOR_API_KEY` (their skills, MCP servers and hooks; a live trial listed
+  about 70 such skills, e.g. Notion, Slack, superpowers). `cursor-agent` has
+  no switch for this, so nasde blocks its plugin cache (`~/.cursor/plugins`)
+  in the container. Only Cursor's built-in skills and the skills nasde
+  provides remain. ([#18-krz])
 
 ### Security
 - Pinned `aiohttp>=3.14.4`, `certifi>=2026.10.18`, `filelock>=4.2.1`,

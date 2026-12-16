@@ -22,6 +22,10 @@ lacks or gets wrong:
    carries usage), so otherwise every agent step gets zero metrics and the last
    one gets the run totals from ``final_metrics``: all agent steps reach Opik
    and the trace total is correct, but the per-step split is not real (ADR-015).
+4. Isolation from the Cursor account. ``cursor-agent`` loads every plugin
+   enabled on the account behind ``CURSOR_API_KEY`` (skills, MCP servers,
+   hooks); ``configure()`` blocks its plugin cache so a trial sees only
+   Cursor's built-in skills and the ones nasde provides (ADR-015).
 
 Usage in harbor_config.json::
 
@@ -60,6 +64,8 @@ _DNS_FIX_COMMAND = (
     "timeout 5 getent hosts api2.cursor.sh >/dev/null 2>&1"
     " || printf 'nameserver 8.8.8.8\\nnameserver 1.1.1.1\\n' > /etc/resolv.conf"
 )
+
+_BLOCK_ACCOUNT_PLUGINS_COMMAND = "rm -rf ~/.cursor/plugins && mkdir -p ~/.cursor && : > ~/.cursor/plugins"
 
 _USAGE_KEYS = ("inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens")
 
@@ -109,6 +115,18 @@ class ConfigurableCursor(CursorCli):
         await ensure_dns_resolution(environment, _DNS_FIX_COMMAND)
         await upload_sandbox_files(environment, self._sandbox_files.items())
         await super().setup(environment)
+
+    async def configure(self, environment: BaseEnvironment) -> None:
+        """Register skills, then block the plugins of the account behind CURSOR_API_KEY.
+
+        ``cursor-agent`` downloads the account's plugins (skills, MCP servers,
+        hooks) into ``~/.cursor/plugins/{cache,marketplaces}`` at session start,
+        with no flag, env var or config key to turn it off. A regular file at
+        ``~/.cursor/plugins`` makes those writes fail (ENOTDIR, also for root),
+        so only Cursor's built-ins and nasde's ``~/.cursor/skills`` load (ADR-015).
+        """
+        await super().configure(environment)
+        await self.exec_as_agent(environment, command=_BLOCK_ACCOUNT_PLUGINS_COMMAND)
 
     def _model_arg(self) -> str:
         harbor_model_arg: str = super()._model_arg()

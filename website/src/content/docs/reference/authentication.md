@@ -92,6 +92,8 @@ uv run nasde run --variant cursor-vanilla -C my-benchmark
 
 On Windows PowerShell, use `. .\scripts\export_cursor_api_key.ps1`. `GROK_BUILD_API_KEY` is an alias: Nasde copies it into `CURSOR_API_KEY` when only the alias is set, and a set `CURSOR_API_KEY` always wins. A Grok API key (`XAI_API_KEY`) does **not** work — Nasde targets `cursor-agent`, not the `grok` CLI.
 
+The key is tied to a Cursor account, and `cursor-agent` normally loads every plugin enabled on that account (their skills, MCP servers and hooks). In a trial Nasde blocks this, so the agent sees only Cursor's built-in skills and the skills your variant provides, whoever owns the key.
+
 A Cursor agent run with the default Claude judge needs Claude auth as well. The Cursor *judge* (`[evaluation] backend = "cursor"`) uses `CURSOR_API_KEY` / `GROK_BUILD_API_KEY` if set, otherwise your `cursor-agent login` session.
 
 ## Opik tracing
