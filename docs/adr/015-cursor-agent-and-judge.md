@@ -342,27 +342,62 @@ flags.
     (`LocalPluginsService`) takes its flags from a hard-coded local agent
     profile (`enableMarketplacePlugins`, `enableFirstPartyPlugins` are on for
     every authenticated profile), not from `cli-config.json` or an env var;
-    the only plugin env var is `CURSOR_DISABLE_SPARSE_PLUGIN_CLONES`. Both
-    plugin download targets sit under one dir: `~/.cursor/plugins/cache`
+    the only plugin env var is `CURSOR_DISABLE_SPARSE_PLUGIN_CLONES`. The
+    two plugin download targets are `~/.cursor/plugins/cache`
     (`cursor-marketplace.js`) and `~/.cursor/plugins/marketplaces`
     (`marketplace-cache.js`), and a failed download only marks that plugin
-    as failed. So `ConfigurableCursor.configure()` runs, after Harbor's
-    skill copy, `rm -rf ~/.cursor/plugins && mkdir -p ~/.cursor &&
-    : > ~/.cursor/plugins`. A regular file where the CLI expects a dir
-    makes every plugin `mkdir` fail with ENOTDIR, also for root (the
-    container runs as root, so a read-only dir would not stop it).
+    as failed. The same dir also holds `plugins/local/` (user-local
+    plugins), `installed_plugins.json` and `local-marketplaces.json`, which
+    are not account downloads.
+
+    So `ConfigurableCursor.run()` first creates an empty regular file at
+    each of the two download targets, then starts `cursor-agent`. A regular
+    file where the CLI expects a dir makes the download `mkdir` fail with
+    ENOTDIR, also for root (the container runs as root, so a read-only dir
+    would not stop it). The step never deletes data: an empty dir at a
+    target is replaced, an empty file is kept, and a target that holds data
+    or is a symlink (e.g. a mounted host `~/.cursor`) stops the trial with
+    an error naming the path. Everything else under `~/.cursor/plugins`
+    stays. The block runs in `run()`, not `configure()`, because Harbor runs
+    `configure()` once as the task's agent user, while a multi-step trial
+    can run a step as a different user (`MultiStepTrial._step_agent_user`)
+    with its own home; `run()` executes as the user that launches
+    `cursor-agent`. `resume()` goes through `run()` as well.
+
+    A first version replaced the whole `~/.cursor/plugins` with a file
+    (`rm -rf`) in `configure()`. Rejected in review: it deleted a mounted
+    host plugin dir, a `[nasde.plugin] install_root` under
+    `~/.cursor/plugins` and `plugins/local/`, and it left a step run as
+    another user unblocked.
 
     Evidence: host probe, fresh `HOME`, `composer-2.5`, "list your skills":
-    84 skills without the file, 15 (the built-ins) with it. `~/.cursor/mcp.json`
-    servers are still listed (`cursor-agent mcp list`). Confirming trial
-    (`refactoring-skill`, container `cursor-agent` 2026.12.15): only the 15
-    built-ins plus `refactor` once from `/root/.cursor/skills`, reward 1.
+    84 skills without the block, 15 (the built-ins) with the whole
+    `~/.cursor/plugins` as a file. `~/.cursor/mcp.json` servers are still
+    listed (`cursor-agent mcp list`). Confirming trial (`refactoring-skill`,
+    container `cursor-agent` 2026.12.15): only the 15 built-ins plus
+    `refactor` once from `/root/.cursor/skills`, reward 1.
 
-    Cursor's built-in skills (`~/.cursor/skills-cursor/`, re-synced at
-    start) stay, as Claude has its own built-ins. The block depends on an
-    undocumented CLI internal (the cache path); if a future `cursor-agent`
-    moves it, account plugins come back silently. Re-check with a skill-list
-    probe when bumping the CLI.
+    What remains is not a skill-free baseline. Account plugins are
+    excluded, but Cursor's built-in skills (`~/.cursor/skills-cursor/`,
+    re-synced at start) stay, as Claude has its own built-ins, and
+    `cursor-agent` still loads skills from the task workspace
+    (`.cursor/skills`, `.claude/skills`, `.agents/skills`, ...; see
+    Decision 3). A vanilla Cursor variant on a repository that ships skills
+    sees them.
+
+    The block depends on undocumented CLI internals (the two download
+    paths); if a future `cursor-agent` moves them, account plugins come back
+    silently. Harbor's `CursorCli.install()` runs
+    `curl https://cursor.com/install | bash` in every fresh sandbox and
+    ignores the `version` option, so by default each trial gets the latest
+    CLI release: two runs of an unchanged benchmark can use different CLI
+    builds, and a build whose isolation was never checked can enter results
+    without any change in the repository. For reproducible runs, build the
+    task image with a tested `cursor-agent` on `PATH` and set
+    `"skip_install": true` in the variant's `harbor_config.json` agent
+    `kwargs`; Harbor then uses the CLI in the image and records its
+    version. Re-run a skill-list probe whenever that pinned version
+    changes.
 
     Alternatives considered:
     - *A fresh `CURSOR_CONFIG_DIR`/`HOME`.* The plugin list comes from the
@@ -408,12 +443,15 @@ flags.
   `~/.cursor/skills` was listed twice (observed 2026-12-16). nasde therefore
   skips the `/app/.claude/skills/` staging for Cursor agents (Decision 3).
 - A Cursor agent no longer loads the plugins (skills, MCP servers, hooks) of
-  the account behind `CURSOR_API_KEY`; Cursor's built-in skills remain. The
-  block relies on the CLI's undocumented `~/.cursor/plugins` cache path, so
-  a CLI bump needs a skill-list probe (Decision 11). A plugin installed into
-  the image under `~/.cursor/plugins` is removed by the same step. The
-  Cursor judge runs on the host with the user's real `~/.cursor`, as the
-  Claude judge uses the real `~/.claude`.
+  the account behind `CURSOR_API_KEY`. Cursor's built-in skills and the
+  skills in the task workspace still load, so a vanilla Cursor variant is
+  not a skill-free baseline. The block relies on the CLI's undocumented
+  plugin download paths, and the default install follows the latest CLI
+  release; reproducible runs pin the CLI in the image with `skip_install`,
+  and a version change needs a skill-list probe (Decision 11). A trial whose
+  `~/.cursor/plugins/cache` or `marketplaces` already holds data fails
+  instead of having it deleted. The Cursor judge runs on the host with the
+  user's real `~/.cursor`, as the Claude judge uses the real `~/.claude`.
 - Cursor's prices change often; the three bundled entries need re-verification
   like every other catalog entry. Pricing keys on the base slug
   (`cursor/claude-opus-5-5`), never on the rendered `-high` slug. A `cursor/*`

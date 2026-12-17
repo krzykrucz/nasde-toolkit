@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from nasde_toolkit.agents.configurable_cursor import ConfigurableCursor
+from nasde_toolkit.agents.configurable_cursor import _BLOCK_ACCOUNT_PLUGINS_COMMAND, ConfigurableCursor
 
 MODEL = "cursor/composer-2.5"
 
@@ -122,24 +125,121 @@ def test_setup_calls_dns_fix_then_upload_then_parent() -> None:
     assert env.upload_file.await_count == 1
 
 
-def test_configure_blocks_account_plugins_after_parent_configure() -> None:
+def test_run_blocks_account_plugins_as_the_run_user_before_parent_run() -> None:
     agent = _agent()
     env = AsyncMock()
+    context = MagicMock()
     calls: list[str] = []
 
-    async def record_parent_configure(_self: object, _env: object) -> None:
-        calls.append("parent")
+    async def record_parent_run(_self: object, instruction: str, _env: object, _context: object) -> None:
+        calls.append(f"parent:{instruction}")
 
     async def record_exec_as_agent(_env: object, command: str, **_kwargs: object) -> None:
         calls.append(command)
 
     with (
-        patch.object(ConfigurableCursor.__bases__[0], "configure", record_parent_configure),
+        patch.object(ConfigurableCursor.__bases__[0], "run", record_parent_run),
         patch.object(agent, "exec_as_agent", side_effect=record_exec_as_agent),
     ):
-        asyncio.run(agent.configure(env))
+        asyncio.run(agent.run("do it", env, context))
 
-    assert calls == ["parent", "rm -rf ~/.cursor/plugins && mkdir -p ~/.cursor && : > ~/.cursor/plugins"]
+    assert calls == [_BLOCK_ACCOUNT_PLUGINS_COMMAND, "parent:do it"]
+
+
+def test_configure_does_not_touch_the_plugin_dir() -> None:
+    assert "configure" not in ConfigurableCursor.__dict__
+
+
+needs_posix_shell = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the block runs in a Linux container; on Windows PATH `bash` may be the WSL stub",
+)
+
+
+def _run_block(home: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", "-c", _BLOCK_ACCOUNT_PLUGINS_COMMAND],
+        env={"HOME": str(home), "PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@needs_posix_shell
+def test_block_turns_both_download_targets_into_empty_files_in_a_fresh_home(tmp_path: Path) -> None:
+    result = _run_block(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    plugins = tmp_path / ".cursor" / "plugins"
+    assert plugins.is_dir()
+    for target in ("cache", "marketplaces"):
+        assert (plugins / target).is_file()
+        assert (plugins / target).stat().st_size == 0
+
+
+@needs_posix_shell
+def test_block_keeps_registered_skills_and_other_plugin_files(tmp_path: Path) -> None:
+    skill = tmp_path / ".cursor" / "skills" / "refactor" / "SKILL.md"
+    local_plugin = tmp_path / ".cursor" / "plugins" / "local" / "my-tool" / "run.sh"
+    for path in (skill, local_plugin):
+        path.parent.mkdir(parents=True)
+        path.write_text("keep")
+
+    result = _run_block(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert skill.read_text() == "keep"
+    assert local_plugin.read_text() == "keep"
+
+
+@needs_posix_shell
+def test_block_replaces_an_empty_download_dir(tmp_path: Path) -> None:
+    cache = tmp_path / ".cursor" / "plugins" / "cache"
+    cache.mkdir(parents=True)
+
+    result = _run_block(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert cache.is_file()
+
+
+@needs_posix_shell
+def test_block_is_idempotent(tmp_path: Path) -> None:
+    assert _run_block(tmp_path).returncode == 0
+    result = _run_block(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / ".cursor" / "plugins" / "cache").is_file()
+
+
+@needs_posix_shell
+@pytest.mark.parametrize("target", ["cache", "marketplaces"])
+def test_block_fails_and_leaves_a_populated_download_dir_intact(tmp_path: Path, target: str) -> None:
+    plugin_file = tmp_path / ".cursor" / "plugins" / target / "notion" / "plugin.json"
+    plugin_file.parent.mkdir(parents=True)
+    plugin_file.write_text("{}")
+
+    result = _run_block(tmp_path)
+
+    assert result.returncode != 0
+    assert f".cursor/plugins/{target}" in result.stderr
+    assert plugin_file.read_text() == "{}"
+
+
+@needs_posix_shell
+def test_block_fails_on_a_symlinked_download_target(tmp_path: Path) -> None:
+    outside = tmp_path / "host-cache"
+    outside.mkdir()
+    plugins = tmp_path / "home" / ".cursor" / "plugins"
+    plugins.mkdir(parents=True)
+    (plugins / "cache").symlink_to(outside)
+
+    result = _run_block(tmp_path / "home")
+
+    assert result.returncode != 0
+    assert (plugins / "cache").is_symlink()
+    assert outside.is_dir()
 
 
 def test_upload_raises_on_missing_source() -> None:

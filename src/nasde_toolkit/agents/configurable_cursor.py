@@ -24,8 +24,9 @@ lacks or gets wrong:
    and the trace total is correct, but the per-step split is not real (ADR-015).
 4. Isolation from the Cursor account. ``cursor-agent`` loads every plugin
    enabled on the account behind ``CURSOR_API_KEY`` (skills, MCP servers,
-   hooks); ``configure()`` blocks its plugin cache so a trial sees only
-   Cursor's built-in skills and the ones nasde provides (ADR-015).
+   hooks); ``run()`` blocks the two plugin download targets first, so account
+   plugins are excluded. Cursor's built-in skills, nasde's skills and skills
+   in the task workspace (e.g. ``/app/.claude/skills``) still load (ADR-015).
 
 Usage in harbor_config.json::
 
@@ -55,6 +56,7 @@ from harbor.agents.installed.cursor_cli import (
     CursorToolCall,
 )
 from harbor.environments.base import BaseEnvironment
+from harbor.models.agent.context import AgentContext
 from harbor.models.trajectories import Metrics, Step, Trajectory
 from pydantic import Field
 
@@ -65,7 +67,18 @@ _DNS_FIX_COMMAND = (
     " || printf 'nameserver 8.8.8.8\\nnameserver 1.1.1.1\\n' > /etc/resolv.conf"
 )
 
-_BLOCK_ACCOUNT_PLUGINS_COMMAND = "rm -rf ~/.cursor/plugins && mkdir -p ~/.cursor && : > ~/.cursor/plugins"
+_BLOCK_ACCOUNT_PLUGINS_COMMAND = (
+    'set -e; plugins="$HOME/.cursor/plugins"; mkdir -p "$plugins"; '
+    "for target in cache marketplaces; do "
+    'path="$plugins/$target"; '
+    'if [ -f "$path" ] && [ ! -L "$path" ] && [ ! -s "$path" ]; then continue; fi; '
+    'if [ -d "$path" ] && [ ! -L "$path" ] && [ -z "$(ls -A "$path")" ]; then rmdir "$path"; fi; '
+    'if [ -e "$path" ] || [ -L "$path" ]; then '
+    'echo "nasde: $path already holds data; refusing to block Cursor account plugins over it'
+    ' (start the trial with a fresh HOME, without a mounted ~/.cursor/plugins)" >&2; exit 1; fi; '
+    ': > "$path"; '
+    "done"
+)
 
 _USAGE_KEYS = ("inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens")
 
@@ -116,17 +129,20 @@ class ConfigurableCursor(CursorCli):
         await upload_sandbox_files(environment, self._sandbox_files.items())
         await super().setup(environment)
 
-    async def configure(self, environment: BaseEnvironment) -> None:
-        """Register skills, then block the plugins of the account behind CURSOR_API_KEY.
+    async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
+        """Block the plugins of the account behind CURSOR_API_KEY, then run cursor-agent.
 
         ``cursor-agent`` downloads the account's plugins (skills, MCP servers,
         hooks) into ``~/.cursor/plugins/{cache,marketplaces}`` at session start,
         with no flag, env var or config key to turn it off. A regular file at
-        ``~/.cursor/plugins`` makes those writes fail (ENOTDIR, also for root),
-        so only Cursor's built-ins and nasde's ``~/.cursor/skills`` load (ADR-015).
+        each of those two paths makes the downloads fail (ENOTDIR, also for
+        root). The block runs here, as the user that launches ``cursor-agent``
+        (a multi-step trial may run a step as a different user than setup), and
+        never deletes data: a download target that already holds data stops the
+        trial instead (ADR-015).
         """
-        await super().configure(environment)
         await self.exec_as_agent(environment, command=_BLOCK_ACCOUNT_PLUGINS_COMMAND)
+        await super().run(instruction, environment, context)
 
     def _model_arg(self) -> str:
         harbor_model_arg: str = super()._model_arg()

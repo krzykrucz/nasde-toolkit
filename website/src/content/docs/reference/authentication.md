@@ -92,7 +92,9 @@ uv run nasde run --variant cursor-vanilla -C my-benchmark
 
 On Windows PowerShell, use `. .\scripts\export_cursor_api_key.ps1`. `GROK_BUILD_API_KEY` is an alias: Nasde copies it into `CURSOR_API_KEY` when only the alias is set, and a set `CURSOR_API_KEY` always wins. A Grok API key (`XAI_API_KEY`) does **not** work — Nasde targets `cursor-agent`, not the `grok` CLI.
 
-The key is tied to a Cursor account, and `cursor-agent` normally loads every plugin enabled on that account (their skills, MCP servers and hooks). In a trial Nasde blocks this, so the agent sees only Cursor's built-in skills and the skills your variant provides, whoever owns the key.
+The key is tied to a Cursor account, and `cursor-agent` normally loads every plugin enabled on that account (their skills, MCP servers and hooks). In a trial Nasde blocks those downloads, so account plugins are excluded whoever owns the key. Workspace skills still load: the agent also sees Cursor's built-in skills, the skills your variant provides, and any skills checked into the task repository (for example `.claude/skills` or `.cursor/skills`). A vanilla Cursor variant is therefore not a skill-free baseline on a repository that ships skills. If `~/.cursor/plugins/cache` or `~/.cursor/plugins/marketplaces` already holds data in the container (for example a mounted host `~/.cursor`), the trial stops with an error rather than deleting it.
+
+By default Harbor installs the latest `cursor-agent` release in every fresh sandbox, so two runs of the same benchmark can use different CLI versions. For reproducible runs, build the task image with a tested `cursor-agent` on `PATH` and set `"skip_install": true` in the agent's `kwargs` in the variant's `harbor_config.json`. Check the agent's skill list again whenever you change that version, because the plugin block relies on undocumented CLI paths.
 
 A Cursor agent run with the default Claude judge needs Claude auth as well. The Cursor *judge* (`[evaluation] backend = "cursor"`) uses `CURSOR_API_KEY` / `GROK_BUILD_API_KEY` if set, otherwise your `cursor-agent login` session.
 
