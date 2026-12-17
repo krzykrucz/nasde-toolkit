@@ -376,9 +376,17 @@ flags.
     at `cache` and `marketplaces` only; 2026-12-17, `cursor-agent`
     2026.12.15). After that run both files were still empty and no
     `~/.config/incident-io-plugin/` appeared. `~/.cursor/mcp.json` servers are still
-    listed (`cursor-agent mcp list`). Confirming trial (`refactoring-skill`,
-    container `cursor-agent` 2026.12.15): only the 15 built-ins plus
-    `refactor` once from `/root/.cursor/skills`, reward 1.
+    listed (`cursor-agent mcp list`). Confirming trials (`refactoring-skill`,
+    `python-theatrical-players-extract-method`, container `cursor-agent`
+    2026.12.15, `refactor` injected via `[[skill]]`, the agent told to write
+    every skill in its context with its path): with the first version, 15
+    built-ins plus `refactor` once from `/root/.cursor/skills`, reward 1;
+    with the current block (2026-12-17), 24 skills all under
+    `/root/.cursor/skills-cursor/` plus `refactor` once, `~/.cursor/plugins`
+    holding only the two empty files after the run, no account plugin named
+    anywhere in the agent log, reward 1, $0.050. The model's own listing is
+    not exhaustive (`skills-cursor/` ships 24 skills; one run listed 15), so
+    the check is where each listed skill comes from, not the count.
 
     What remains is not a skill-free baseline. Account plugins are
     excluded, but Cursor's built-in skills (`~/.cursor/skills-cursor/`,
