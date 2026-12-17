@@ -256,7 +256,7 @@ Backends are pluggable via the `EvaluatorBackend` Protocol in `src/nasde_toolkit
 
 - `ClaudeSubprocessBackend` invokes `claude -p --output-format json --model <model> --max-turns <n> --allowedTools ... [--append-system-prompt ...] [--mcp-config ...] [--add-dir ...]`. The `--bare` flag is deliberately omitted so the CLI reads OAuth tokens from the keychain and auto-discovers skills.
 - `CodexSubprocessBackend` invokes `codex exec --json --full-auto --skip-git-repo-check --color never --model <model>` and parses the JSONL event stream emitted to stdout.
-- `CursorSubprocessBackend` invokes `cursor-agent -p --output-format json --trust --mode ask --model <model>` (`--mode ask` is the read-only mode; `allowed_tools` is warned about and ignored, `max_turns` is ignored). `skills_dir`, `mcp_config` and `append_system_prompt` are staged into a temp cwd (`.cursor/skills`, `.cursor/mcp.json`, an always-apply `.cursor/rules/nasde-judge.mdc`) with the workspace added via `--add-dir`; the prompt then names the workspace and trajectory by absolute path (ADR-015).
+- `CursorSubprocessBackend` invokes `cursor-agent -p --output-format json --trust --mode ask --model <model>` (`--mode ask` is the read-only mode; `allowed_tools` is warned about and ignored, `max_turns` is ignored). `skills_dir`, `mcp_config` and `append_system_prompt` are staged into a temp cwd (`.cursor/skills`, `.cursor/mcp.json`, an always-apply `.cursor/rules/nasde-judge.mdc`) with the workspace added via `--add-dir`; each staged MCP server is approved with `cursor-agent mcp enable <name>` there and its tool calls are allowed by a temp-cwd `.cursor/cli.json` (`Mcp(<name>:*)`); the prompt then names the workspace and trajectory by absolute path (ADR-015).
 
 When `include_trajectory` is set to `true`, the evaluator prompt includes a reference to the agent's ATIF trajectory file (`agent/trajectory.json`), and the trial directory is added to the backend's `--add-dir` set so the evaluator can read it. This enables assessment dimensions that evaluate the agent's process (tool usage, efficiency, decision-making) alongside the final output. The trajectory file is not preprocessed — the evaluator reads it directly via the Read tool.
 
@@ -327,10 +327,10 @@ classDiagram
     note for ConfigurableClaude "Injects CLAUDE.md and .claude/skills/ via sandbox_files"
     note for ConfigurableCodex "Injects AGENTS.md via sandbox_files\nSkills go through Harbor's native skill injection"
     note for ConfigurableGemini "Injects GEMINI.md via sandbox_files\nSkills go through Harbor's native skill injection\nAuto-injects OAuth creds from ~/.gemini/oauth_creds.json"
-    note for ConfigurableCursor "Injects AGENTS.md via sandbox_files\nSkills go through Harbor's native skill injection\nAttaches step metrics for Opik (run totals on the last agent step\nwhen cursor-agent sends no per-call usage)"
+    note for ConfigurableCursor "Injects AGENTS.md via sandbox_files\nSkills go through Harbor's native skill injection\nAttaches step metrics for Opik (run totals on the last agent step\nwhen cursor-agent sends no per-call usage)\nBlocks Cursor account plugin downloads in run()\n(files at ~/.cursor/plugins/cache and marketplaces)"
 ```
 
-Harbor natively handles auth, MCP servers, model selection, and timeout for all agents. `ConfigurableClaude`, `ConfigurableCodex`, `ConfigurableGemini` and `ConfigurableCursor` each add declarative file mapping from host to the sandbox via `sandbox_files` in `harbor_config.json`, plus a DNS resolution fix for cloud sandboxes; both steps are shared in `agents/sandbox_setup.py`. `ConfigurableGemini` additionally handles OAuth credential injection. The agent type is declared in the variant's `variant.toml` (`agent = "claude" | "codex" | "gemini" | "cursor"`), which selects the agent class.
+Harbor natively handles auth, MCP servers, model selection, and timeout for all agents. `ConfigurableClaude`, `ConfigurableCodex`, `ConfigurableGemini` and `ConfigurableCursor` each add declarative file mapping from host to the sandbox via `sandbox_files` in `harbor_config.json`, plus a DNS resolution fix for cloud sandboxes; both steps are shared in `agents/sandbox_setup.py`. `ConfigurableGemini` additionally handles OAuth credential injection. `ConfigurableCursor` additionally blocks the plugins of the Cursor account behind `CURSOR_API_KEY`: at the start of `run()`, as the user that launches `cursor-agent`, it puts an empty regular file at the two plugin download paths (`~/.cursor/plugins/cache`, `~/.cursor/plugins/marketplaces`) and fails the trial rather than delete existing data there. Account plugins are excluded; workspace skills still load (Cursor's built-ins, nasde's skills, skills in the task repository) (ADR-015 §11). The agent type is declared in the variant's `variant.toml` (`agent = "claude" | "codex" | "gemini" | "cursor"`), which selects the agent class.
 
 ### Skill routing per agent (ADR-012)
 
@@ -338,9 +338,9 @@ Claude Code discovers skills from its working directory, so Claude skills ride `
 into `/app/.claude/skills/<name>/` (and `~/.claude/skills/<name>/`). Codex and Gemini discover
 skills **only from a HOME-scoped directory** (`$HOME/.agents/skills`, `~/.gemini/skills`), never
 from `/app`. Cursor is routed the same way (`~/.cursor/skills`), but `cursor-agent` also reads
-workspace skill dirs (`.cursor/skills`, `.claude/skills`, `.agents/skills`, ...), so `[[skill]]` /
-`[nasde.plugin]` skills, which are also staged into `/app/.claude/skills/`, may be visible twice
-(unverified, pending a real run). Their skills are therefore not uploaded as sandbox files: nasde lists the skill
+workspace skill dirs (`.cursor/skills`, `.claude/skills`, `.agents/skills`, ...), so for a Cursor
+agent `[[skill]]` / `[nasde.plugin]` skills are not also staged into `/app/.claude/skills/` (they
+were listed twice in a live run, ADR-015 §3). Their skills are therefore not uploaded as sandbox files: nasde lists the skill
 directories in Harbor's native `config.agent.skills` (`runner._collect_native_skill_dirs`), and
 Harbor copies them into the HOME-scoped location inside the agent's `run()`. The list is
 regenerated each run and tracked via `_nasde_derived_skills`, so a removed skill drops out and a

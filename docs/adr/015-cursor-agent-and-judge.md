@@ -57,12 +57,22 @@ flags.
    cwd skills dir). `cursor-agent` 2026.11.22 always loads the project
    roots `.cursor/skills` and `.agents/skills`; it loads `.claude/skills` and
    `.codex/skills` only when its third-party extensibility setting is on.
+   That no longer holds on 2026.12.14: it loads the workspace `.claude/skills`
+   under the default config. A live trial (2026-12-16) listed a `[[skill]]`
+   `refactor` twice, from `/root/.cursor/skills/refactor/SKILL.md` and from
+   `/app/.claude/skills/refactor/SKILL.md`; a host repro gave two entries with
+   both copies and one with only `~/.cursor/skills`. So for a Cursor agent
+   nasde no longer stages `[[skill]]`/plugin skills into `/app/.claude/skills/`
+   and keeps only the native route (`runner._derived_sandbox_files_for_agent`;
+   copies from an older `harbor_config.json` are on `_nasde_derived_keys` and
+   drop on the next run).
    - `cursor_skills/` → `sandbox_files` → `/app/.cursor/skills/`: workable,
      but needs a Cursor target in `stage_skill_dir` (hard-wired to
      `/app/.claude/skills`), a second `[[skill]]`/plugin staging pass and a
      third skill-routing style. Rejected: more code than one dict entry.
    - Reuse Claude's `skills/` → `/app/.claude/skills/`: no new code, but
-     discovery depends on Cursor's third-party setting. Rejected.
+     discovery depended on Cursor's third-party setting (2026.11.22) and is a
+     CLI default that may change again. Rejected.
 4. **Effort.** Variants declare the base model slug + `reasoning_effort`, as
    for every other family, so `config.json` `model_name`, the per-`(agent,
    model, effort)` grouping and exact-match pricing all keep the base slug.
@@ -98,7 +108,8 @@ flags.
    for Claude's `--allowedTools Read,Glob,Grep`; a custom `allowed_tools` is
    warned about and ignored. `max_turns` has no equivalent and is ignored.
    `skills_dir`, `mcp_config` (`.cursor/mcp.json`, each server approved with
-   `cursor-agent mcp enable <name>` in the temp cwd) and
+   `cursor-agent mcp enable <name>` in the temp cwd and its tool calls allowed
+   by a `.cursor/cli.json` rule `Mcp(<name>:*)`) and
    `append_system_prompt` (always-apply `.cursor/rules/nasde-judge.mdc`) share
    one temp cwd with `--add-dir <workspace>` — the pattern Claude already uses
    for `skills_dir` — so the trial workspace is never written to. Hidden
@@ -204,10 +215,21 @@ flags.
    <name>` in the temp cwd for each staged server before the judge starts. A
    failed approval fails that evaluation. Observed offline on 2026.12.14
    (`mcp list`/`mcp enable`, no model call): the approval is stored per cwd
-   in `~/.cursor/projects/<cwd-slug>/mcp-approvals.json` as `<name>-<config
-   hash>`, so a workspace server is not approved even when it reuses a judge
-   server's name with another config. Not yet confirmed in a live `-p` judge
-   run.
+   in `~/.cursor/projects/<cwd-slug>/mcp-approvals.json` as `<name>-<hash>`,
+   so a workspace server is not approved even when it reuses a judge server's
+   name with another config. The hash seems to cover the project path too, not
+   only the server config: the same `mcp.json` gave different hashes in two
+   cwds. Checked live on 2026-12-16 (`cursor-agent` 2026.12.14,
+   `composer-2.5`) with a stdio probe server: after `mcp enable` a real `-p
+   --mode ask` judge starts the server and lists its tools, but headless
+   `cursor-agent` rejects every MCP tool call no permission rule allows
+   ("User rejected MCP: <server>-<tool>"), also in the default mode and with
+   a fresh CLI config. So nasde also writes `.cursor/cli.json` in the temp cwd
+   with `permissions.allow = ["Mcp(<name>:*)"]` per staged server (`deny: []`
+   is required by the schema); with it the judge calls the tool. Both steps
+   are needed: an allow rule without `mcp enable` gives "MCP server does not
+   exist". The file lives only in the temp cwd, never in the user's global
+   config or the trial workspace, and names only the staged servers.
 7. **Pricing.** Bundled `cursor/*` entries at the published list rates
    (docs.grok.com/build/agents-window/models-and-pricing, formerly
    cursor.com/docs/models-and-pricing; re-checked 2026-12-02, unchanged). No
@@ -304,6 +326,99 @@ flags.
 
     Revisit if `cursor.com/install` stops shipping `cursor-agent`, or if
     Harbor folds `CursorCli` into `GrokBuild`.
+11. **Isolation from the Cursor account (2026-12-16).** A Claude trial never
+    sees the user's personal setup: Harbor gives it a fresh
+    `CLAUDE_CONFIG_DIR`, and Claude Code plugins are installed only locally.
+    A Cursor trial did: `cursor-agent` downloads every plugin enabled on the
+    account behind `CURSOR_API_KEY` at agent session start. A live trial
+    listed about 90 skills: about 15 Cursor built-ins
+    (`~/.cursor/skills-cursor/`), nasde's `refactor`, and about 70 from
+    account plugins (Notion, Slack, superpowers, Atlassian, Grafana, miro,
+    ...). Those plugins also bring MCP servers and hooks: a host probe in a
+    fresh `HOME` ran an account plugin's hook, which wrote
+    `~/.config/incident-io-plugin/`.
+
+    `cursor-agent` 2026.12.15 has no switch for this. Its plugin loader
+    (`LocalPluginsService`) takes its flags from a hard-coded local agent
+    profile (`enableMarketplacePlugins`, `enableFirstPartyPlugins` are on for
+    every authenticated profile), not from `cli-config.json` or an env var;
+    the only plugin env var is `CURSOR_DISABLE_SPARSE_PLUGIN_CLONES`. The
+    two plugin download targets are `~/.cursor/plugins/cache`
+    (`cursor-marketplace.js`) and `~/.cursor/plugins/marketplaces`
+    (`marketplace-cache.js`), and a failed download only marks that plugin
+    as failed. The same dir also holds `plugins/local/` (user-local
+    plugins), `installed_plugins.json` and `local-marketplaces.json`, which
+    are not account downloads.
+
+    So `ConfigurableCursor.run()` first creates an empty regular file at
+    each of the two download targets, then starts `cursor-agent`. A regular
+    file where the CLI expects a dir makes the download `mkdir` fail with
+    ENOTDIR, also for root (the container runs as root, so a read-only dir
+    would not stop it). The step never deletes data: an empty dir at a
+    target is replaced, an empty file is kept, and a target that holds data
+    or is a symlink (e.g. a mounted host `~/.cursor`) stops the trial with
+    an error naming the path. Everything else under `~/.cursor/plugins`
+    stays. The block runs in `run()`, not `configure()`, because Harbor runs
+    `configure()` once as the task's agent user, while a multi-step trial
+    can run a step as a different user (`MultiStepTrial._step_agent_user`)
+    with its own home; `run()` executes as the user that launches
+    `cursor-agent`. `resume()` goes through `run()` as well.
+
+    A first version replaced the whole `~/.cursor/plugins` with a file
+    (`rm -rf`) in `configure()`. Rejected in review: it deleted a mounted
+    host plugin dir, a `[nasde.plugin] install_root` under
+    `~/.cursor/plugins` and `plugins/local/`, and it left a step run as
+    another user unblocked.
+
+    Evidence: host probe, fresh `HOME`, `composer-2.5`, "list your skills":
+    84 skills without the block, 15 (the built-ins) with the whole
+    `~/.cursor/plugins` as a file, and 15 again with the current block (files
+    at `cache` and `marketplaces` only; 2026-12-17, `cursor-agent`
+    2026.12.15). After that run both files were still empty and no
+    `~/.config/incident-io-plugin/` appeared. `~/.cursor/mcp.json` servers are still
+    listed (`cursor-agent mcp list`). Confirming trials (`refactoring-skill`,
+    `python-theatrical-players-extract-method`, container `cursor-agent`
+    2026.12.15, `refactor` injected via `[[skill]]`, the agent told to write
+    every skill in its context with its path): with the first version, 15
+    built-ins plus `refactor` once from `/root/.cursor/skills`, reward 1;
+    with the current block (2026-12-17), 24 skills all under
+    `/root/.cursor/skills-cursor/` plus `refactor` once, `~/.cursor/plugins`
+    holding only the two empty files after the run, no account plugin named
+    anywhere in the agent log, reward 1, $0.050. The model's own listing is
+    not exhaustive (`skills-cursor/` ships 24 skills; one run listed 15), so
+    the check is where each listed skill comes from, not the count.
+
+    What remains is not a skill-free baseline. Account plugins are
+    excluded, but Cursor's built-in skills (`~/.cursor/skills-cursor/`,
+    re-synced at start) stay, as Claude has its own built-ins, and
+    `cursor-agent` still loads skills from the task workspace
+    (`.cursor/skills`, `.claude/skills`, `.agents/skills`, ...; see
+    Decision 3). A vanilla Cursor variant on a repository that ships skills
+    sees them.
+
+    The block depends on undocumented CLI internals (the two download
+    paths); if a future `cursor-agent` moves them, account plugins come back
+    silently. Harbor's `CursorCli.install()` runs
+    `curl https://cursor.com/install | bash` in every fresh sandbox and
+    ignores the `version` option, so by default each trial gets the latest
+    CLI release: two runs of an unchanged benchmark can use different CLI
+    builds, and a build whose isolation was never checked can enter results
+    without any change in the repository. For reproducible runs, build the
+    task image with a tested `cursor-agent` on `PATH` and set
+    `"skip_install": true` in the variant's `harbor_config.json` agent
+    `kwargs`; Harbor then uses the CLI in the image and records its
+    version. Re-run a skill-list probe whenever that pinned version
+    changes.
+
+    Alternatives considered:
+    - *A fresh `CURSOR_CONFIG_DIR`/`HOME`.* The plugin list comes from the
+      account at session start, so a fresh dir is repopulated. Rejected.
+    - *The authless local agent profile*
+      (`CURSOR_AGENT_CLI_AUTHLESS_MODE`), which turns plugins off. It also
+      turns off Cursor's backend, so `composer-2.5` and the other Cursor
+      models do not run. Rejected.
+    - *A warning instead of a block.* Benchmarks would still depend on the
+      key owner's account. Rejected.
 
 ## Consequences
 
@@ -332,12 +447,22 @@ flags.
   them together. See Decision 9.
 - `cost_source` is a new economics field (all agents; `"pricing.toml"` for
   catalog-priced trials).
-- `[[skill]]`/`[nasde.plugin]` skills also reach every agent's
-  `/app/.claude/skills/` through `sandbox_files` (ADR-009). Codex and Gemini
-  never read that dir; Cursor does when third-party extensibility is on. It
-  de-duplicates by real file path, not skill name, so such a skill can be
-  listed twice (no error, slightly more context). Not filtered; revisit if
-  observed.
+- `[[skill]]`/`[nasde.plugin]` skills also reach Claude, Codex and Gemini
+  agents' `/app/.claude/skills/` through `sandbox_files` (ADR-009); Codex and
+  Gemini never read that dir. Cursor 2026.12.14 does, by default, and
+  de-duplicates by real file path, not skill name, so a skill there and in
+  `~/.cursor/skills` was listed twice (observed 2026-12-16). nasde therefore
+  skips the `/app/.claude/skills/` staging for Cursor agents (Decision 3).
+- A Cursor agent no longer loads the plugins (skills, MCP servers, hooks) of
+  the account behind `CURSOR_API_KEY`. Cursor's built-in skills and the
+  skills in the task workspace still load, so a vanilla Cursor variant is
+  not a skill-free baseline. The block relies on the CLI's undocumented
+  plugin download paths, and the default install follows the latest CLI
+  release; reproducible runs pin the CLI in the image with `skip_install`,
+  and a version change needs a skill-list probe (Decision 11). A trial whose
+  `~/.cursor/plugins/cache` or `marketplaces` already holds data fails
+  instead of having it deleted. The Cursor judge runs on the host with the
+  user's real `~/.cursor`, as the Claude judge uses the real `~/.claude`.
 - Cursor's prices change often; the three bundled entries need re-verification
   like every other catalog entry. Pricing keys on the base slug
   (`cursor/claude-opus-5-5`), never on the rendered `-high` slug. A `cursor/*`

@@ -48,7 +48,10 @@ class CursorSubprocessBackend:
     `--add-dir`, so the workspace is never written to. Staged MCP servers are
     approved one by one with `cursor-agent mcp enable` in that temp dir (the
     approval is keyed on server name and config), never with `--approve-mcps`,
-    so an agent-written workspace server is not approved. `max_turns` has no
+    so an agent-written workspace server is not approved; their tool calls are
+    allowed by a temp-dir `.cursor/cli.json` rule `Mcp(<name>:*)` per staged
+    server, since headless `cursor-agent` rejects any MCP call no permission
+    rule allows. `max_turns` has no
     equivalent and is ignored; a custom `allowed_tools` is warned about and
     ignored. Authenticates via CURSOR_API_KEY, GROK_BUILD_API_KEY (both read
     by `cursor-agent` itself) or the `cursor-agent login` session. Uses the
@@ -231,6 +234,13 @@ def _stage_mcp_config(eval_config: EvaluationConfig, project_root: Path, cursor_
     if not eval_config.mcp_config:
         return
     shutil.copyfile(_resolve_path(eval_config.mcp_config, project_root), cursor_dir / "mcp.json")
+    _write_mcp_permissions(cursor_dir)
+
+
+def _write_mcp_permissions(cursor_dir: Path) -> None:
+    server_names = json.loads((cursor_dir / "mcp.json").read_text(encoding="utf-8")).get("mcpServers", {})
+    permissions = {"allow": [f"Mcp({name}:*)" for name in server_names], "deny": []}
+    (cursor_dir / "cli.json").write_text(json.dumps({"permissions": permissions}, indent=2), encoding="utf-8")
 
 
 def _stage_system_prompt_rule(eval_config: EvaluationConfig, cursor_dir: Path) -> None:

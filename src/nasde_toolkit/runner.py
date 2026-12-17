@@ -140,9 +140,11 @@ def _prepare_task_environments(config: ProjectConfig, variant_dir: Path) -> tupl
     - ``extra_skill_dirs`` — the same plugin / ``[[skill]]`` skill directories
       as a host-path list, fed to **Codex/Gemini/Cursor** through Harbor's native
       ``config.agent.skills`` (Codex/Gemini scan only a HOME-scoped dir, never the
-      ``/app`` cwd the sandbox map targets; ``cursor-agent`` also reads workspace
-      skill dirs, so these skills may be visible twice — unverified). The claude-vs-native choice is made
-      per agent at merge time in ``_refresh_agent_skills``. See ADR-012.
+      ``/app`` cwd the sandbox map targets). The claude-vs-native choice is made
+      per agent at merge time in ``_refresh_agent_skills``; a Cursor agent also
+      drops the ``/app/.claude/skills`` copies (``_derived_sandbox_files_for_agent``),
+      because ``cursor-agent`` reads that workspace dir too and would list each
+      skill twice. See ADR-012, ADR-015.
 
     The ``[[skill]]`` array is resolved twice (once per channel — the Claude
     ``stage_referenced_skills`` and the native ``collect_referenced_skill_dirs``).
@@ -592,7 +594,8 @@ def _ensure_harbor_config(
 
     ``extra_skill_dirs`` carries the same plugin / ``[[skill]]`` directories as
     a host-path list for the Codex/Gemini/Cursor native channel (``config.agent.skills``);
-    Claude ignores it (its copies ride ``extra_sandbox_files``). See ADR-012.
+    Claude ignores it (its copies ride ``extra_sandbox_files``), and Cursor
+    ignores ``extra_sandbox_files``. See ADR-012, ADR-015.
     """
     harbor_config_path = variant_dir / "harbor_config.json"
     if not harbor_config_path.exists():
@@ -670,6 +673,7 @@ def _refresh_agent_sandbox_files(
     extra: dict[str, str],
     extra_skill_dirs: list[str],
 ) -> None:
+    extra = _derived_sandbox_files_for_agent(agent, agent_type, extra)
     kwargs = agent.setdefault("kwargs", {})
     current = kwargs.get("sandbox_files", {}) or {}
     prev_derived_keys = set(agent.get("_nasde_derived_keys", []) or [])
@@ -687,6 +691,18 @@ def _refresh_agent_sandbox_files(
     kwargs["sandbox_files"] = {**extra, **authored, **handwritten}
     agent["_nasde_derived_keys"] = sorted(extra.keys())
     _refresh_agent_skills(agent, variant_dir, agent_type, extra_skill_dirs)
+
+
+def _derived_sandbox_files_for_agent(agent: dict, agent_type: str, extra: dict[str, str]) -> dict[str, str]:
+    """The ``/app/.claude/skills`` carrier for ``[[skill]]``/plugin skills — empty for Cursor.
+
+    ``cursor-agent`` (2026.12.14) loads the workspace ``.claude/skills`` by
+    default, so a Cursor agent given both this copy and the native
+    ``~/.cursor/skills`` one lists each skill twice (ADR-015 §3). Dropping it
+    here also drops last run's copies, since they are on ``_nasde_derived_keys``.
+    """
+    effective_type = _agent_type_from_import_path(agent.get("import_path")) or agent_type
+    return {} if effective_type == "cursor" else extra
 
 
 def _refresh_agent_skills(

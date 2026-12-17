@@ -84,6 +84,26 @@ See [docs/RELEASING.md](docs/RELEASING.md) for the release procedure.
   `nasde run` already does, so a judge key (e.g. `CURSOR_API_KEY`) or Opik
   credentials kept there also work for a standalone re-evaluation.
   ([#18-krz])
+- The Cursor judge can call the tools of its `[evaluation] mcp_config`
+  servers. Headless `cursor-agent` rejected every MCP tool call no permission
+  rule allowed, so the evaluation ran without them; nasde now also writes a
+  `.cursor/cli.json` allow rule (`Mcp(<name>:*)`) per staged server in the
+  judge's temp dir. ([#18-krz])
+- A Cursor agent no longer lists each `[[skill]]` / `[nasde.plugin]` skill
+  twice. `cursor-agent` 2026.12.14 reads the workspace `.claude/skills` by
+  default, so for Cursor these skills now go only to `~/.cursor/skills`, not
+  also to `/app/.claude/skills/`. ([#18-krz])
+- A Cursor agent trial no longer sees the plugins of the account behind
+  `CURSOR_API_KEY` (their skills, MCP servers and hooks; a live trial listed
+  about 70 such skills, e.g. Notion, Slack, superpowers). `cursor-agent` has
+  no switch for this, so before starting `cursor-agent` nasde puts an empty
+  file at its two plugin download paths (`~/.cursor/plugins/cache` and
+  `marketplaces`), as the user that runs the agent. Nothing is deleted: if
+  either path already holds data the trial stops with an error. Account
+  plugins are excluded; workspace skills still load (Cursor's built-ins, the
+  variant's skills and skills checked into the task repository). The default
+  install follows the latest `cursor-agent` release; for reproducible runs,
+  pin the CLI in the image and set `skip_install`. ([#18-krz])
 
 ### Security
 - Pinned `aiohttp>=3.14.4`, `certifi>=2026.10.18`, `filelock>=4.2.1`,

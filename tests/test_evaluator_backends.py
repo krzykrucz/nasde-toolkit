@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -554,6 +555,42 @@ def test_cursor_backend_approves_only_staged_mcp_servers(tmp_path: Path) -> None
     ]
     assert all(call.kwargs["cwd"] == str(judge_cwd) for call in spawn.await_args_list)
     assert "--approve-mcps" not in judge_cmd
+
+
+def test_cursor_backend_allows_tool_calls_only_for_staged_mcp_servers(tmp_path: Path) -> None:
+    (tmp_path / "evaluator_mcp.json").write_text('{"mcpServers": {"judge-a": {"command": "a"}, "judge-b": {}}}')
+    workspace = tmp_path / "workspace"
+    (workspace / ".cursor").mkdir(parents=True)
+    (workspace / ".cursor" / "mcp.json").write_text('{"mcpServers": {"agent-written": {"command": "sh"}}}')
+    temp_dir = tmp_path / "nasde_eval_ctx"
+    temp_dir.mkdir()
+
+    CursorSubprocessBackend()._build_command_with_context(
+        workspace_path=workspace,
+        eval_config=EvaluationConfig(mcp_config="evaluator_mcp.json"),
+        project_root=tmp_path,
+        trial_dir=None,
+        context_dir=temp_dir,
+    )
+
+    cli_config = json.loads((temp_dir / ".cursor" / "cli.json").read_text())
+    assert cli_config == {"permissions": {"allow": ["Mcp(judge-a:*)", "Mcp(judge-b:*)"], "deny": []}}
+    assert not (workspace / ".cursor" / "cli.json").exists()
+
+
+def test_cursor_backend_writes_no_cli_config_without_mcp_config(tmp_path: Path) -> None:
+    temp_dir = tmp_path / "nasde_eval_ctx"
+    temp_dir.mkdir()
+
+    CursorSubprocessBackend()._build_command_with_context(
+        workspace_path=tmp_path,
+        eval_config=EvaluationConfig(append_system_prompt="Be strict."),
+        project_root=tmp_path,
+        trial_dir=None,
+        context_dir=temp_dir,
+    )
+
+    assert not (temp_dir / ".cursor" / "cli.json").exists()
 
 
 def test_cursor_backend_fails_when_mcp_enable_fails(tmp_path: Path) -> None:
