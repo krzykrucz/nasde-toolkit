@@ -372,7 +372,10 @@ flags.
 
     Evidence: host probe, fresh `HOME`, `composer-2.5`, "list your skills":
     84 skills without the block, 15 (the built-ins) with the whole
-    `~/.cursor/plugins` as a file. `~/.cursor/mcp.json` servers are still
+    `~/.cursor/plugins` as a file, and 15 again with the current block (files
+    at `cache` and `marketplaces` only; 2026-12-17, `cursor-agent`
+    2026.12.15). After that run both files were still empty and no
+    `~/.config/incident-io-plugin/` appeared. `~/.cursor/mcp.json` servers are still
     listed (`cursor-agent mcp list`). Confirming trial (`refactoring-skill`,
     container `cursor-agent` 2026.12.15): only the 15 built-ins plus
     `refactor` once from `/root/.cursor/skills`, reward 1.
